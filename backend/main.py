@@ -61,7 +61,15 @@ app.include_router(config_router.router)
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "service": "pramaia-licserver"}
+    from backend.auth.portal_token_verifier import capabilities as token_capabilities
+
+    return {
+        "status": "ok",
+        "service": "pramaia-licserver",
+        # Firme dei token del Portal che l'app sa verificare (vedi portal_token_verifier.py):
+        # il Portal lo legge prima di passare alla firma RS256.
+        "token_verification": token_capabilities(),
+    }
 
 
 def _resolve_frontend_dir() -> Optional[Path]:

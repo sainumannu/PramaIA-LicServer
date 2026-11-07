@@ -1,13 +1,11 @@
 import os
-import jwt
 from fastapi import HTTPException, Security, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from typing import Optional
 
 security = HTTPBearer(auto_error=False)
 
-PRAMAIA_JWT_SECRET = os.getenv("PRAMAIA_JWT_SECRET", "standalone-mode")
-PORTAL_ISSUER = "pramaia-portal"
+from backend.auth.portal_token_verifier import PORTAL_ISSUER, PortalTokenError, verify_portal_token  # noqa: F401
 
 # Modalità standalone: se True, permette accesso senza autenticazione Portal
 STANDALONE_MODE = os.getenv("STANDALONE_MODE", "true").lower() in ("true", "1", "yes")
@@ -43,23 +41,15 @@ DEFAULT_ADMIN_USER = TokenPayload({
 
 
 def decode_portal_token(token: str) -> TokenPayload:
-    """Valida un JWT emesso da PramaIA Portal."""
-    try:
-        payload = jwt.decode(
-            token,
-            PRAMAIA_JWT_SECRET,
-            algorithms=["HS256"],
-            options={"require": ["sub", "exp", "iss"]},
-        )
-    except jwt.ExpiredSignatureError:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expired")
-    except jwt.InvalidIssuerError:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token issuer")
-    except jwt.PyJWTError as e:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=f"Invalid token: {e}")
+    """Valida un JWT emesso da PramaIA Portal (HS256 o RS256, vedi portal_token_verifier.py).
 
-    if payload.get("iss") != PORTAL_ISSUER:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token not issued by PramaIA Portal")
+    Senza PRAMAIA_JWT_SECRET i token HS256 sono rifiutati: prima si verificavano con un valore
+    fisso di ripiego, con cui chiunque poteva firmarne.
+    """
+    try:
+        payload = verify_portal_token(token)
+    except PortalTokenError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=e.message)
 
     return TokenPayload(payload)
 
