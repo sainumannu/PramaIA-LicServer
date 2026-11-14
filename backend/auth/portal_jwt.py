@@ -47,9 +47,17 @@ def decode_portal_token(token: str) -> TokenPayload:
     fisso di ripiego, con cui chiunque poteva firmarne.
     """
     try:
-        payload = verify_portal_token(token)
+        # "aud" lo controlla questa funzione (sotto): così si accettano i token che il Portal
+        # rilascia per LicServer a un'altra app che agisce per l'utente (token exchange del Copilot).
+        payload = verify_portal_token(token, verify_aud=False)
     except PortalTokenError as e:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=e.message)
+
+    audience = payload.get("aud")
+    if audience is not None:
+        accepted = audience if isinstance(audience, list) else [audience]
+        if os.getenv("APP_ID", "pramaia-licserver") not in accepted:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token issued for another app")
 
     return TokenPayload(payload)
 
