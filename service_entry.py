@@ -75,7 +75,7 @@ def main() -> int:
     port = int(os.getenv("BACKEND_PORT", "8030"))
     logger.info(f"Listening on http://{host}:{port}")
 
-    uvicorn.run(app, host=host, port=port, log_level=os.getenv("LOG_LEVEL", "info").lower())
+    uvicorn.run(app, host=host, port=port, log_level=os.getenv("LOG_LEVEL", "info", access_log=False).lower())
     return 0
 
 
