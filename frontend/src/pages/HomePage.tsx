@@ -18,6 +18,8 @@ import { useTranslation } from 'react-i18next';
 import { PramaLayout } from '../components/PramaLayout';
 import { apiClient } from '../services/apiClient';
 import { authGuard } from '../services/authGuard';
+import HomeIcon from '@mui/icons-material/Home';
+import { PageHeader } from '../components/ui';
 
 interface Stats {
   totalLicenses: number;
@@ -95,14 +97,11 @@ const HomePage: React.FC = () => {
   return (
     <PramaLayout pageTitle={t('home.pageTitle')}>
       {/* Welcome */}
-      <Box sx={{ mb: 4 }}>
-        <Typography variant="h4" sx={{ mb: 0.5 }}>
-          {t('home.welcome', { name: user?.display_name || user?.email || t('home.defaultUser') })}
-        </Typography>
-        <Typography variant="body1" color="text.secondary">
-          {t('home.subtitle')}
-        </Typography>
-      </Box>
+      <PageHeader
+        icon={HomeIcon}
+        title={t('home.welcome', { name: user?.display_name || user?.email || t('home.defaultUser') })}
+        subtitle={t('home.subtitle')}
+      />
 
       {error && (
         <Alert severity="error" sx={{ mb: 3 }} onClose={() => setError(null)}>

@@ -15,6 +15,7 @@ import { PramaLayout } from '../components/PramaLayout';
 import { UsersPanel } from '../components/UsersPanel';
 import { canAccessSettings } from '../services/authGuard';
 import { Navigate } from 'react-router-dom';
+import { PageHeader } from '../components/ui';
 
 interface TabPanelProps {
   children?: React.ReactNode;
@@ -42,18 +43,11 @@ export const SettingsPage: React.FC = () => {
   return (
     <PramaLayout pageTitle={t('settings.pageTitle')}>
       <Container maxWidth="lg">
-        {/* Header */}
-        <Box sx={{ mb: 3 }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-            <SettingsIcon sx={{ fontSize: 28, color: 'primary.main' }} />
-            <Typography variant="h4" sx={{ fontWeight: 600 }}>
-              {t('settings.title')}
-            </Typography>
-          </Box>
-          <Typography variant="body2" color="text.secondary">
-            {t('settings.subtitle')}
-          </Typography>
-        </Box>
+        <PageHeader
+          icon={SettingsIcon}
+          title={t('settings.title')}
+          subtitle={t('settings.subtitle')}
+        />
 
         {/* Tabs */}
         <Paper sx={{ mb: 3 }}>

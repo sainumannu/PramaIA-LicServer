@@ -21,6 +21,8 @@ import { useTranslation } from 'react-i18next';
 import { PramaLayout } from '../components/PramaLayout';
 import { apiClient } from '../services/apiClient';
 import { authGuard } from '../services/authGuard';
+import KeyIcon from '@mui/icons-material/Key';
+import { PageHeader } from '../components/ui';
 
 // Types
 interface Customer {
@@ -604,6 +606,7 @@ const LicensesPage: React.FC = () => {
 
   return (
     <PramaLayout pageTitle={t('licenses.pageTitle')}>
+      <PageHeader icon={KeyIcon} title={t('licenses.pageTitle')} />
       {error && (
         <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>
           {error}
