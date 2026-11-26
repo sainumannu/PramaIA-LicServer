@@ -99,7 +99,9 @@ if (-not $SkipFrontend) {
         $env:REACT_APP_BACKEND_URL = $null
         $env:CI = "false"                 # in CI=true i warning ESLint farebbero fallire la build
         $env:GENERATE_SOURCEMAP = "false"
+        $ErrorActionPreference = "Continue"  # avvisi su stderr non fatali: conta il codice di uscita
         npm run build
+        $__exit = $LASTEXITCODE; $ErrorActionPreference = "Stop"; $global:LASTEXITCODE = $__exit
         if ($LASTEXITCODE -ne 0) { throw "npm run build fallito" }
     } catch {
         Write-Host "  ERRORE: $_" -ForegroundColor Red
@@ -180,7 +182,8 @@ if (-not $SkipInstaller) {
     if (-not $InnoSetupPath) {
         $InnoSetupPath = @(
             "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
-            "C:\Program Files\Inno Setup 6\ISCC.exe"
+            "C:\Program Files\Inno Setup 6\ISCC.exe",
+            "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"  # installazione per il solo utente
         ) | Where-Object { Test-Path $_ } | Select-Object -First 1
     }
     if (-not $InnoSetupPath -or -not (Test-Path $InnoSetupPath)) {
