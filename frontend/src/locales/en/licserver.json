@@ -6,7 +6,14 @@
     "logout": "Logout",
     "nav": {
       "licenses": "Licenses",
-      "customers": "Customers"
+      "customers": "Customers",
+      "home": "Dashboard",
+      "roles": "Roles",
+      "ariaLabel": "Main menu",
+      "openMenu": "Open menu",
+      "guide": "Guide",
+      "wizards": "Guided procedures",
+      "helpSection": "Help"
     },
     "theme": "Theme",
     "footer": "PramaIA Licensing Server · PramaIA Platform © {{year}}"
@@ -82,7 +89,10 @@
       "rowsPerPage": "Rows per page:",
       "view": "View",
       "downloadSigned": "Download signed file",
-      "delete": "Delete license"
+      "delete": "Delete license",
+      "update": "Update license (new modules, limits or dates)",
+      "revoke": "Revoke",
+      "downloadBlocked": "File no longer downloadable: license revoked or superseded"
     },
     "verify": {
       "title": "Verify License File",
@@ -134,7 +144,7 @@
       "deploymentHybrid": "Hybrid",
       "fingerprint": "Environment Fingerprint",
       "fingerprintPlaceholder": "Hash provided by the customer (optional)",
-      "fingerprintHelper": "If specified, the license will only be valid for this environment",
+      "fingerprintHelper": "Required: the Portal rejects licenses without a fingerprint",
       "validitySection": "Validity",
       "expiresAt": "Expiry Date",
       "maintenanceUntil": "Maintenance End",
@@ -154,7 +164,18 @@
       "roleViewer": "Viewer",
       "unlimitedHelper": "-1 = unlimited",
       "appModules": "Modules",
-      "createButton": "Create License"
+      "createButton": "Create License",
+      "roles": "Roles",
+      "noRoles": "No roles yet: create one in the Roles page",
+      "roleSummary_one": "{{count}} module · {{apps}}",
+      "roleSummary_other": "{{count}} modules · {{apps}}",
+      "resultingModules_one": "Enabled modules: {{count}}",
+      "resultingModules_other": "Enabled modules: {{count}}",
+      "extraModules": "Additional (from request)",
+      "maxConcurrent": "Concurrent users",
+      "maxConcurrentHelper": "Empty = no limit",
+      "maxVersion": "Maximum version",
+      "maxVersionHelper": "999.x = any; 2.x = 2.* only"
     },
     "view": {
       "title": "License Details",
@@ -176,6 +197,36 @@
       "globalLimitsSection": "Global Limits",
       "globalLimitsLine": "Total Users: {{users}} | Total Instances: {{instances}} | Total Apps: {{apps}}",
       "downloadSigned": "Download Signed File"
+    },
+    "statusLabels": {
+      "active": "Active",
+      "pending": "Pending",
+      "expired": "Expired",
+      "revoked": "Revoked",
+      "deactivated": "Deactivated",
+      "suspended": "Suspended",
+      "superseded": "Superseded"
+    },
+    "replace": {
+      "title": "Update license {{id}}",
+      "info": "A new license, with a new number, will be issued with the data below. {{id}} will be marked as “Superseded” and its file will no longer be downloadable. Then upload the new file to the Portal in place of the old one.",
+      "currentModules": "Current modules",
+      "submit": "Issue updated license",
+      "success": "Issued license {{newId}}, replacing {{oldId}}. Download the file and upload it to the Portal.",
+      "downloadNew": "Download signed file",
+      "replacedBy": "Superseded by license {{id}}",
+      "replaces": "Replaces license {{id}}"
+    },
+    "revoke": {
+      "title": "Revoke license {{id}}?",
+      "what": "The license of {{customer}} will become “Revoked”: its signed file can no longer be downloaded or updated, and the LicServer online check (/api/licenses/validate) will report it as invalid.",
+      "limit": "The customer's installations will not notice: apps read the license from the Portal and only check its signature, which stays valid until it expires. The Portal currently has no command to remove a license: to change what the customer can use, upload a different license in its place.",
+      "hint": "You do not need to revoke to add or remove modules: use “Update license”.",
+      "reason": "Reason for revocation",
+      "confirm": "Revoke",
+      "success": "License {{id}} revoked",
+      "reasonShort": "Reason: {{reason}}",
+      "details": "Revoked on {{date}} by {{by}}. Reason: {{reason}}"
     }
   },
   "customers": {
@@ -290,5 +341,451 @@
       "addTooltip": "Add to team",
       "rowsPerPage": "Rows per page"
     }
+  },
+  "roles": {
+    "pageTitle": "Roles",
+    "subtitle": "Groups of modules, also from different apps, to enable together when issuing a license",
+    "newRole": "New role",
+    "empty": "No roles yet. Create the first one with “New role”.",
+    "loadError": "Unable to load roles",
+    "created": "Role “{{name}}” created",
+    "updated": "Role “{{name}}” updated",
+    "deleted": "Role “{{name}}” deleted",
+    "edit": "Edit",
+    "delete": "Delete",
+    "deleteTitle": "Delete role?",
+    "deleteConfirm": "Role “{{name}}” will be deleted. Licenses already issued do not change.",
+    "table": {
+      "name": "Name",
+      "apps": "Apps and modules",
+      "modules": "Modules"
+    },
+    "editor": {
+      "newTitle": "New role",
+      "editTitle": "Edit role",
+      "name": "Role name",
+      "description": "Description",
+      "filterApps": "Filter by app",
+      "allApps": "All apps",
+      "search": "Search module",
+      "onlySelected": "Selected only",
+      "summary": "{{modules}} modules selected in {{apps}} apps",
+      "appsWithoutCatalog_one": "{{count}} app does not expose a module catalog",
+      "appsWithoutCatalog_other": "{{count}} apps do not expose a module catalog",
+      "noCatalog": "No app exposes a module catalog (GET /api/license/modules).",
+      "noMatch": "No module matches the filters.",
+      "selectAllOf": "Select all modules of {{app}}",
+      "orphansTitle": "Modules no longer in the catalog",
+      "orphansHelp": "The app is unreachable or no longer declares these modules. They stay in the role until you remove them.",
+      "nameRequired": "Enter the role name",
+      "modulesRequired": "Select at least one module",
+      "save": "Save"
+    }
+  },
+  "wizards": {
+    "pageTitle": "Guided procedures",
+    "subtitle": "The most common tasks, one step at a time, with every field explained",
+    "youNeed": "You need:",
+    "start": "Start",
+    "items": {
+      "newLicense": {
+        "title": "New license",
+        "description": "Issues a license for a customer: modules, maximum and concurrent users, instances, expiry, maintenance and version. At the end you download the signed file to upload to the customer's Portal.",
+        "needs": [
+          "The customer's name and VAT number or tax code",
+          "The installation fingerprint, from the customer's Portal",
+          "The roles with the modules to enable (or the choice to enable everything)"
+        ]
+      },
+      "updateLicense": {
+        "title": "Update or renew a license",
+        "description": "To add or remove modules, change user limits or move the expiry date. A new license is issued in place of the chosen one, which stays in the history as Superseded.",
+        "needs": [
+          "The license to update (active, expired or suspended)",
+          "The changes to make",
+          "Access to the customer's Portal to upload the new file"
+        ]
+      },
+      "role": {
+        "title": "Create a role",
+        "description": "A role is a group of modules, even from different apps, enabled all at once when issuing a license. Prepare it once and reuse it for every customer.",
+        "needs": [
+          "Knowing which features (modules) of which apps are sold together"
+        ]
+      }
+    }
+  },
+  "wizard": {
+    "newTitle": "New license",
+    "newSubtitle": "Issue a license one step at a time",
+    "updateTitle": "Update or renew a license",
+    "updateSubtitle": "Issue a new license in place of an existing one",
+    "adminOnly": "Only administrators can issue licenses.",
+    "readGuide": "Read more in the guide",
+    "back": "Back",
+    "next": "Next",
+    "issue": "Issue the license",
+    "issueUpdate": "Issue the updated license",
+    "steps": {
+      "choose": "License",
+      "customer": "Customer",
+      "modules": "Modules",
+      "users": "Users",
+      "dates": "Dates",
+      "installation": "Installation",
+      "summary": "Summary"
+    },
+    "stepTitles": {
+      "choose": "Which license do you want to update?",
+      "customer": "Who is the license for?",
+      "modules": "Which features do you enable?",
+      "users": "How many users can use it?",
+      "dates": "How long is it valid?",
+      "installation": "For which installation?",
+      "summary": "Check and confirm"
+    },
+    "choose": {
+      "none": "There are no active, expired or suspended licenses to update.",
+      "secondary": "{{status}} · expires {{expires}} · {{modules}} modules",
+      "multiApp": "Multi-app license: update it from the Licenses page (Update button)"
+    },
+    "customer": {
+      "pick": "Pick a customer from the registry",
+      "pickHelper": "Or type the details below",
+      "name": "Company name",
+      "vat": "VAT number or tax code",
+      "lockedInUpdate": "Updating a license does not change the customer. For another customer, issue a new license."
+    },
+    "modules": {
+      "all": "Enable all modules of all apps (*)",
+      "allResult": "All modules (*)",
+      "noRoles": "There are no roles yet. Create a role with the modules to enable, then come back.",
+      "createRole": "Create a role",
+      "roleSecondary_one": "{{count}} module · {{apps}}",
+      "roleSecondary_other": "{{count}} modules · {{apps}}",
+      "currentModules": "Modules of the current license (remove those not to renew)",
+      "extraModules": "Additional modules",
+      "result_one": "The license will enable {{count}} module",
+      "result_other": "The license will enable {{count}} modules",
+      "empty": "No modules selected."
+    },
+    "users": {
+      "maxUsers": "Maximum users",
+      "maxUsersHelper": "Different users who used the app in the last 30 days",
+      "limitConcurrent": "Limit concurrent users",
+      "maxConcurrent": "Concurrent users",
+      "maxConcurrentHelper": "Users connected at the same time",
+      "noConcurrentLimit": "No limit: only the maximum number of users counts.",
+      "maxInstances": "Instances",
+      "maxInstancesHelper": "App installations that can use this license (usually 1)"
+    },
+    "dates": {
+      "expiresTitle": "License expiry",
+      "years_one": "{{count}} year from today",
+      "years_other": "{{count}} years from today",
+      "extendYears_one": "+{{count}} year from current expiry",
+      "extendYears_other": "+{{count}} years from current expiry",
+      "expiresAt": "Expires on",
+      "daysFromToday_one": "In {{count}} day",
+      "daysFromToday_other": "In {{count}} days",
+      "maintenanceTitle": "Maintenance (updates and support)",
+      "maintenanceSame": "Until the license expires",
+      "maintenanceUntil": "Maintenance until",
+      "versionTitle": "Allowed app versions",
+      "versionAny": "Any version",
+      "versionMajor": "One major version only",
+      "versionMajorField": "Major version",
+      "versionMajorHelper": "The license is valid for versions {{v}}"
+    },
+    "installation": {
+      "fingerprint": "Installation fingerprint",
+      "fingerprintHelper": "Use \"Read from the Portal file\" with the \"Export Fingerprint\" file, or paste it here"
+    },
+    "summary": {
+      "replaces": "Replaces",
+      "customer": "Customer",
+      "modules": "Modules",
+      "maxUsers": "Maximum users",
+      "concurrent": "Concurrent users",
+      "noLimit": "No limit",
+      "instances": "Instances",
+      "expires": "Expiry",
+      "maintenance": "Maintenance end",
+      "version": "Maximum version",
+      "deployment": "Deployment type",
+      "fingerprint": "Fingerprint",
+      "updateNote": "After issuing, the current license becomes Superseded and its file can no longer be downloaded. The customer keeps using it until you upload the new one to the Portal."
+    },
+    "warnings": {
+      "shortValidity": "The license expires in less than 30 days.",
+      "maintenanceAfterExpiry": "Maintenance ends after the license expires: it is not needed after expiry, since the license must be renewed anyway.",
+      "concurrentAboveMax": "Concurrent users exceed maximum users: the maximum users limit is the one that counts.",
+      "sharedCodes": "These codes exist in more than one app: {{codes}}. In the license they apply to every app that has them, not only to the role's app.",
+      "concurrentSupport": "Only SysAdmin applies the concurrent users limit today. The other apps ignore it and only count maximum users."
+    },
+    "errors": {
+      "chooseLicense": "Choose the license to update.",
+      "customerName": "Enter the customer's company name.",
+      "customerVat": "Enter the VAT number or tax code.",
+      "customerVatLength": "VAT number or tax code: at most 20 characters.",
+      "noModules": "Choose at least one role, or enable all modules.",
+      "maxUsers": "Maximum users must be at least 1.",
+      "maxInstances": "Instances must be at least 1.",
+      "concurrent": "Concurrent users must be at least 1, or remove the limit.",
+      "expires": "Enter the expiry date.",
+      "expiresPast": "The expiry date cannot be in the past.",
+      "maintenance": "Enter the maintenance end date: the Portal requires it.",
+      "maintenancePast": "The maintenance end date cannot be in the past.",
+      "version": "The major version is a number, for example 2.",
+      "fingerprint": "The fingerprint is required: the Portal rejects licenses without it."
+    },
+    "done": {
+      "title": "License {{id}} issued",
+      "updatedTitle": "License updated: the new one is {{id}}",
+      "nextSteps": "What to do now",
+      "steps": [
+        "Download the signed file (.lic.json).",
+        "Open the customer's Portal, Licenses section, choose the file and click \"Upload to all apps\": one upload for every application on the server.",
+        "The Portal puts the new license in place of the previous one; the apps read it from the Portal at their next check.",
+        "If something is wrong, the license can still be changed from here with Update."
+      ],
+      "download": "Download the signed file",
+      "downloadAgain": "Download again",
+      "toLicenses": "Go to licenses",
+      "another": "Start another procedure"
+    },
+    "help": {
+      "choose": {
+        "title": "How updating works",
+        "points": [
+          "A signed license cannot be changed: a new license is issued, with a new number, prefilled with the data of the chosen one.",
+          "The old one becomes Superseded and stays in the history, linked to the new one.",
+          "Revoked or already superseded licenses are not listed: they cannot be updated."
+        ]
+      },
+      "customer": {
+        "title": "The customer",
+        "points": [
+          "The name and VAT number (or tax code) go into the signed file and appear in the customer's Portal.",
+          "If the customer is in the registry (Customers page), pick it from the list instead of typing."
+        ]
+      },
+      "modules": {
+        "title": "Modules and roles",
+        "points": [
+          "A module is a sellable feature of an app (for example HelpDesk reports).",
+          "A role is a group of modules prepared once on the Roles page. You can pick more than one: the license enables all their modules together.",
+          "\"All modules\" (*) enables every feature of every app, including those added in the future.",
+          "Apps ignore modules they do not know, without errors."
+        ]
+      },
+      "users": {
+        "title": "User limits",
+        "points": [
+          "Maximum users: how many different people can use the app. Users who logged in during the last 30 days count. At the limit new users cannot log in; active users and administrators always can.",
+          "Concurrent users: how many people connected at the same time. Optional, and only SysAdmin applies it today.",
+          "Instances: how many installations of the app can use the same license. Usually 1."
+        ]
+      },
+      "dates": {
+        "title": "Expiry, maintenance and version",
+        "points": [
+          "At expiry the app does not stop: everything works for 30 days and administrators see a warning; then it becomes read-only (data can be viewed but not changed) until a new license arrives.",
+          "Maintenance entitles to updates and support. When it ends nothing is blocked, only a warning appears. The Portal requires it.",
+          "The maximum version limits which app versions can use the license: \"Any version\" always works; \"2.x\" works for 2.0, 2.1… but not 3.0."
+        ]
+      },
+      "installation": {
+        "title": "The fingerprint",
+        "points": [
+          "The fingerprint identifies the customer's server, not the single app: all apps installed on the same server share the same fingerprint.",
+          "Export the fingerprints from the customer's Portal and use \"Read from the Portal file\": if all apps are on one server the field fills in by itself, otherwise pick the server.",
+          "Copied to another server the license is not valid. The deployment type (on-premise, cloud, hybrid) is informational."
+        ]
+      },
+      "summary": {
+        "title": "After issuing",
+        "points": [
+          "LicServer signs the license: apps check the signature, so the file cannot be edited by hand.",
+          "Download the file and upload it to the customer's Portal: until then the customer keeps using the previous license.",
+          "If you got something wrong, use Update: the corrected license takes the place of this one."
+        ]
+      }
+    }
+  },
+  "guide": {
+    "pageTitle": "Guide",
+    "subtitle": "How PramaIA licenses are issued, delivered and managed",
+    "toWizards": "Guided procedures",
+    "contents": "Contents",
+    "sections": {
+      "flow": {
+        "title": "How it works",
+        "paragraphs": [
+          "LicServer issues licenses for PramaIA apps and signs them with its own key. Customer installations do not connect to LicServer: they receive a signed file and check its signature by themselves, offline.",
+          "A license always follows the same path:"
+        ],
+        "points": [
+          "1. Prepare the roles once, i.e. the groups of modules you sell together (Roles page).",
+          "2. Issue the license for the customer: modules, user limits, dates, installation.",
+          "3. Download the signed file (.lic.json).",
+          "4. Upload it to the customer's Portal, which distributes it to its apps.",
+          "5. To change something, issue an updated license and upload it to the Portal again."
+        ]
+      },
+      "before": {
+        "title": "Before you start",
+        "paragraphs": [
+          "To issue a license you need:"
+        ],
+        "points": [
+          "The customer's company name and VAT number or tax code. If the customer is on the Customers page, pick it from the list.",
+          "The installation fingerprint, found in the customer's Portal. It is required: the Portal rejects licenses without it.",
+          "The modules to enable, ideally already grouped in one or more roles.",
+          "The commercial terms: how many users, until when, maintenance until when."
+        ],
+        "note": "If the customer sent you a request file from the Portal, import it on the Licenses page (Activation Requests tab): fingerprint, module catalog and requested modules are already filled in.",
+        "action": "Start: New license"
+      },
+      "modules": {
+        "title": "Modules and roles",
+        "paragraphs": [
+          "Each app declares its sellable features, the modules, with a code (for example reports) and a name. LicServer reads the list directly from the apps through the Portal.",
+          "A role groups modules of one or more apps under a name (for example \"HelpDesk basic\" or \"Municipality bundle\"). When issuing a license you pick one or more roles and the license enables all their modules."
+        ],
+        "table": [
+          [
+            "*",
+            "All modules of all apps, including those added in the future."
+          ],
+          [
+            "App name (e.g. helpdesk)",
+            "Generic module: enables the app's basic modules. Used for licenses issued before modules existed."
+          ],
+          [
+            "Unknown modules",
+            "If an app does not know a code it ignores it, without errors."
+          ],
+          [
+            "Always available features",
+            "Minimal features (for example configuration and license renewal) are not sold and always stay active."
+          ]
+        ],
+        "note": "Current limitation: in the file modules are a single list, without the app. If two apps use the same code (for example reports), enabling it for one also enables it for the other. The guided procedures warn you about it.",
+        "action": "Go to roles"
+      },
+      "dates": {
+        "title": "Expiry, maintenance and version",
+        "table": [
+          [
+            "Expiry",
+            "Last day of validity. After expiry the app keeps working for a 30-day grace period, with a warning to administrators; then it becomes read-only: data can be viewed but nothing can be created or changed. License renewal and a few other operations remain possible."
+          ],
+          [
+            "Maintenance end",
+            "Until when the customer is entitled to updates and support. When it ends nothing is blocked: a warning appears and updates are no longer available. Required by the Portal; usually the same as the expiry."
+          ],
+          [
+            "Maximum version",
+            "The app versions that can use the license. 999.x = any version; 2.x = versions 2.0, 2.1… but not 3.0. Required by the Portal."
+          ]
+        ],
+        "note": "To avoid read-only mode, renew before expiry with \"Update or renew a license\": you can move the expiry one or more years from the current one.",
+        "action": "Start: New license"
+      },
+      "users": {
+        "title": "Maximum users, concurrent users and instances",
+        "table": [
+          [
+            "Maximum users",
+            "How many different people can use the app. Users who logged in during the last 30 days are \"active\". At the limit, a new user gets a message and cannot log in; active users and administrators are never blocked."
+          ],
+          [
+            "Concurrent users",
+            "How many people can be connected at the same time (activity in the last few minutes). Optional: left empty there is no limit. Only SysAdmin applies it today; the other apps ignore it."
+          ],
+          [
+            "Instances",
+            "How many installations of the same app can use the license. Usually 1; more for setups with several servers."
+          ]
+        ],
+        "note": "Example: 50 maximum and 10 concurrent users means 50 people have access, but only 10 at a time can work (in the apps that apply the limit).",
+        "action": "Start: New license"
+      },
+      "installation": {
+        "title": "Installation and fingerprint",
+        "paragraphs": [
+          "The fingerprint identifies the customer's server, not the single app: all apps installed on the same server share the same fingerprint. The license is valid only on that server.",
+          "In the customer's Portal use \"Export Fingerprint\": the file lists every app with its fingerprint, so the same value appears once per app on the same server. In LicServer you don't need to look for it: the \"Read from the Portal file\" button fills it in, or lets you pick the server if the file has more than one.",
+          "If the customer changes server, an updated license with the new fingerprint is needed. The deployment type (on-premise, cloud, hybrid) is informational only."
+        ]
+      },
+      "deliver": {
+        "title": "Delivering the license to the customer",
+        "points": [
+          "After issuing, download the signed file (.lic.json): from the guided procedure, from the confirmation message or from the download button in the licenses table.",
+          "In the customer's Portal open Licenses, choose the file and click \"Upload to all apps\": the license covers the whole server, and one upload activates it on every application in place of the previous one. Renewals work the same way.",
+          "Apps fetch the license from the Portal on their own: nothing has to be done on the servers.",
+          "Do not edit the file: changing even one character makes the signature invalid."
+        ],
+        "note": "To check a file received or uploaded elsewhere, use the Verify File tab of the Licenses page."
+      },
+      "update": {
+        "title": "Updating or renewing a license",
+        "paragraphs": [
+          "A signed file cannot be changed. To add a module, change users or move the expiry, a new license is issued, with a new number, in place of the existing one.",
+          "The old one becomes \"Superseded\": it stays in the history, linked to the new one, but its file can no longer be downloaded. The customer keeps using it until you upload the new one to the Portal."
+        ],
+        "action": "Start: Update or renew"
+      },
+      "revoke": {
+        "title": "Revoking a license",
+        "paragraphs": [
+          "Revoking, from the button in the licenses table, asks for a reason and marks the license as Revoked: the file can no longer be downloaded or updated, and LicServer's online check reports it as invalid.",
+          "Note: customer installations do not notice. Apps only check the file signature, which stays valid until expiry, and the Portal has no command to remove a license.",
+          "To really change what a customer can use, upload a different license to their Portal (for example an updated one with fewer modules or an earlier expiry)."
+        ]
+      },
+      "statuses": {
+        "title": "License statuses",
+        "table": [
+          [
+            "Active",
+            "Valid and distributable."
+          ],
+          [
+            "Expired",
+            "Past its expiry date. Can be renewed with Update."
+          ],
+          [
+            "Suspended",
+            "Temporarily stopped. Can be updated."
+          ],
+          [
+            "Superseded",
+            "Replaced by an updated license. The detail shows which one. Can no longer be downloaded."
+          ],
+          [
+            "Revoked",
+            "Cancelled by an administrator, with date, author and reason. Cannot be downloaded or updated."
+          ],
+          [
+            "Pending / Deactivated",
+            "Statuses of activation requests and of licenses deactivated by the customer."
+          ]
+        ]
+      }
+    }
+  },
+  "fingerprintFile": {
+    "button": "Read from the Portal file",
+    "single_one": "Fingerprint filled in: the only app in the file is on this server.",
+    "single_other": "Fingerprint filled in: all {{count}} apps in the file are on the same server, so they share the same fingerprint.",
+    "multiple": "The file contains {{count}} different servers. Pick the one running the app the license is for.",
+    "server_one": "Server {{n}} · {{count}} app",
+    "server_other": "Server {{n}} · {{count}} apps",
+    "missing": "No fingerprint (apps the Portal could not reach during the export): {{apps}}.",
+    "noneFound": "The file has no fingerprint: the apps did not answer the Portal. Export again with the apps running.",
+    "invalid": "The file is not a Portal export. Use \"Export Fingerprint\" or the license request file."
   }
 }

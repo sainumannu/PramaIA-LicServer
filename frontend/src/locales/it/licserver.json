@@ -6,7 +6,14 @@
     "logout": "Logout",
     "nav": {
       "licenses": "Licenze",
-      "customers": "Clienti"
+      "customers": "Clienti",
+      "home": "Dashboard",
+      "roles": "Ruoli",
+      "ariaLabel": "Menu principale",
+      "openMenu": "Apri il menu",
+      "guide": "Guida",
+      "wizards": "Procedure guidate",
+      "helpSection": "Aiuto"
     },
     "theme": "Theme",
     "footer": "PramaIA Licensing Server · PramaIA Platform © {{year}}"
@@ -82,7 +89,10 @@
       "rowsPerPage": "Righe per pagina:",
       "view": "Visualizza",
       "downloadSigned": "Scarica file firmato",
-      "delete": "Elimina licenza"
+      "delete": "Elimina licenza",
+      "update": "Aggiorna licenza (nuovi moduli, limiti o date)",
+      "revoke": "Revoca",
+      "downloadBlocked": "File non più scaricabile: licenza revocata o sostituita"
     },
     "verify": {
       "title": "Verifica File Licenza",
@@ -134,7 +144,7 @@
       "deploymentHybrid": "Hybrid",
       "fingerprint": "Fingerprint Ambiente",
       "fingerprintPlaceholder": "Hash fornito dal cliente (opzionale)",
-      "fingerprintHelper": "Se specificato, la licenza sarà valida solo per questo ambiente",
+      "fingerprintHelper": "Obbligatorio: il Portal rifiuta le licenze senza fingerprint",
       "validitySection": "Validità",
       "expiresAt": "Data Scadenza",
       "maintenanceUntil": "Fine Manutenzione",
@@ -154,7 +164,18 @@
       "roleViewer": "Viewer",
       "unlimitedHelper": "-1 = illim.",
       "appModules": "Moduli",
-      "createButton": "Crea Licenza"
+      "createButton": "Crea Licenza",
+      "roles": "Ruoli",
+      "noRoles": "Nessun ruolo: crealo nella pagina Ruoli",
+      "roleSummary_one": "{{count}} modulo · {{apps}}",
+      "roleSummary_other": "{{count}} moduli · {{apps}}",
+      "resultingModules_one": "Moduli abilitati: {{count}}",
+      "resultingModules_other": "Moduli abilitati: {{count}}",
+      "extraModules": "Aggiuntivi (dalla richiesta)",
+      "maxConcurrent": "Utenti contemporanei",
+      "maxConcurrentHelper": "Vuoto = nessun limite",
+      "maxVersion": "Versione massima",
+      "maxVersionHelper": "999.x = qualsiasi; 2.x = solo le 2.*"
     },
     "view": {
       "title": "Dettagli Licenza",
@@ -176,6 +197,36 @@
       "globalLimitsSection": "Limiti Globali",
       "globalLimitsLine": "Tot. Utenti: {{users}} | Tot. Istanze: {{instances}} | Tot. App: {{apps}}",
       "downloadSigned": "Scarica File Firmato"
+    },
+    "statusLabels": {
+      "active": "Attiva",
+      "pending": "In attesa",
+      "expired": "Scaduta",
+      "revoked": "Revocata",
+      "deactivated": "Disattivata",
+      "suspended": "Sospesa",
+      "superseded": "Sostituita"
+    },
+    "replace": {
+      "title": "Aggiorna licenza {{id}}",
+      "info": "Verrà emessa una nuova licenza, con un nuovo numero, con i dati qui sotto. La {{id}} sarà segnata come «Sostituita» e il suo file non sarà più scaricabile. Poi carica il nuovo file sul Portal al posto del vecchio.",
+      "currentModules": "Moduli attuali",
+      "submit": "Emetti licenza aggiornata",
+      "success": "Emessa la licenza {{newId}}, che sostituisce la {{oldId}}. Scarica il file e caricalo sul Portal.",
+      "downloadNew": "Scarica file firmato",
+      "replacedBy": "Sostituita dalla licenza {{id}}",
+      "replaces": "Sostituisce la licenza {{id}}"
+    },
+    "revoke": {
+      "title": "Revocare la licenza {{id}}?",
+      "what": "La licenza di {{customer}} passerà allo stato «Revocata»: non si potrà più scaricare il file firmato, né aggiornarla, e il controllo online di LicServer (/api/licenses/validate) la darà come non valida.",
+      "limit": "Le installazioni del cliente non se ne accorgono: le app leggono la licenza dal Portal e controllano solo la firma, che resta valida fino alla scadenza. Il Portal oggi non ha un comando per togliere una licenza: per cambiare cosa può usare il cliente bisogna caricargli un'altra licenza al posto di questa.",
+      "hint": "Per aggiungere o togliere moduli non serve revocare: usa «Aggiorna licenza».",
+      "reason": "Motivo della revoca",
+      "confirm": "Revoca",
+      "success": "Licenza {{id}} revocata",
+      "reasonShort": "Motivo: {{reason}}",
+      "details": "Revocata il {{date}} da {{by}}. Motivo: {{reason}}"
     }
   },
   "customers": {
@@ -290,5 +341,451 @@
       "addTooltip": "Aggiungi al team",
       "rowsPerPage": "Righe per pagina"
     }
+  },
+  "roles": {
+    "pageTitle": "Ruoli",
+    "subtitle": "Gruppi di moduli, anche di app diverse, da abilitare insieme quando crei una licenza",
+    "newRole": "Nuovo ruolo",
+    "empty": "Nessun ruolo. Crea il primo con «Nuovo ruolo».",
+    "loadError": "Impossibile caricare i ruoli",
+    "created": "Ruolo «{{name}}» creato",
+    "updated": "Ruolo «{{name}}» aggiornato",
+    "deleted": "Ruolo «{{name}}» eliminato",
+    "edit": "Modifica",
+    "delete": "Elimina",
+    "deleteTitle": "Eliminare il ruolo?",
+    "deleteConfirm": "Il ruolo «{{name}}» verrà eliminato. Le licenze già emesse non cambiano.",
+    "table": {
+      "name": "Nome",
+      "apps": "App e moduli",
+      "modules": "Moduli"
+    },
+    "editor": {
+      "newTitle": "Nuovo ruolo",
+      "editTitle": "Modifica ruolo",
+      "name": "Nome del ruolo",
+      "description": "Descrizione",
+      "filterApps": "Filtra per app",
+      "allApps": "Tutte le app",
+      "search": "Cerca modulo",
+      "onlySelected": "Solo selezionati",
+      "summary": "{{modules}} moduli selezionati in {{apps}} app",
+      "appsWithoutCatalog_one": "{{count}} app non espone il catalogo moduli",
+      "appsWithoutCatalog_other": "{{count}} app non espongono il catalogo moduli",
+      "noCatalog": "Nessuna app espone il catalogo moduli (GET /api/license/modules).",
+      "noMatch": "Nessun modulo corrisponde ai filtri.",
+      "selectAllOf": "Seleziona tutti i moduli di {{app}}",
+      "orphansTitle": "Moduli non più nel catalogo",
+      "orphansHelp": "L'app non è raggiungibile o non dichiara più questi moduli. Restano nel ruolo finché non li togli.",
+      "nameRequired": "Inserisci il nome del ruolo",
+      "modulesRequired": "Seleziona almeno un modulo",
+      "save": "Salva"
+    }
+  },
+  "wizards": {
+    "pageTitle": "Procedure guidate",
+    "subtitle": "Le operazioni più comuni, un passo alla volta, con la spiegazione di ogni campo",
+    "youNeed": "Ti serve:",
+    "start": "Inizia",
+    "items": {
+      "newLicense": {
+        "title": "Nuova licenza",
+        "description": "Emette la licenza per un cliente: moduli, utenti massimi e contemporanei, istanze, scadenza, manutenzione e versione. Alla fine scarichi il file firmato da caricare sul Portal del cliente.",
+        "needs": [
+          "Nome e partita IVA o codice fiscale del cliente",
+          "Il fingerprint dell'installazione, dal Portal del cliente",
+          "I ruoli con i moduli da abilitare (o la scelta di abilitare tutto)"
+        ]
+      },
+      "updateLicense": {
+        "title": "Aggiorna o rinnova una licenza",
+        "description": "Per aggiungere o togliere moduli, cambiare i limiti di utenti o spostare la scadenza. Viene emessa una licenza nuova al posto di quella scelta, che resta nello storico come Sostituita.",
+        "needs": [
+          "La licenza da aggiornare (attiva, scaduta o sospesa)",
+          "Le modifiche da fare",
+          "L'accesso al Portal del cliente per caricare il nuovo file"
+        ]
+      },
+      "role": {
+        "title": "Crea un ruolo",
+        "description": "Un ruolo è un gruppo di moduli, anche di app diverse, che si abilita in una volta sola quando si emette una licenza. Si prepara una volta e si riusa per tutti i clienti.",
+        "needs": [
+          "Sapere quali funzioni (moduli) di quali app vendere insieme"
+        ]
+      }
+    }
+  },
+  "wizard": {
+    "newTitle": "Nuova licenza",
+    "newSubtitle": "Emetti una licenza un passo alla volta",
+    "updateTitle": "Aggiorna o rinnova una licenza",
+    "updateSubtitle": "Emetti una licenza nuova al posto di una esistente",
+    "adminOnly": "Solo gli amministratori possono emettere licenze.",
+    "readGuide": "Approfondisci nella guida",
+    "back": "Indietro",
+    "next": "Avanti",
+    "issue": "Emetti la licenza",
+    "issueUpdate": "Emetti la licenza aggiornata",
+    "steps": {
+      "choose": "Licenza",
+      "customer": "Cliente",
+      "modules": "Moduli",
+      "users": "Utenti",
+      "dates": "Scadenze",
+      "installation": "Installazione",
+      "summary": "Riepilogo"
+    },
+    "stepTitles": {
+      "choose": "Quale licenza vuoi aggiornare?",
+      "customer": "A chi è intestata la licenza?",
+      "modules": "Quali funzioni abiliti?",
+      "users": "Quanti utenti possono usarla?",
+      "dates": "Fino a quando vale?",
+      "installation": "Su quale installazione?",
+      "summary": "Controlla e conferma"
+    },
+    "choose": {
+      "none": "Non ci sono licenze attive, scadute o sospese da aggiornare.",
+      "secondary": "{{status}} · scade il {{expires}} · {{modules}} moduli",
+      "multiApp": "Licenza multi-app: si aggiorna dalla pagina Licenze (pulsante Aggiorna)"
+    },
+    "customer": {
+      "pick": "Scegli un cliente dall'anagrafica",
+      "pickHelper": "Oppure scrivi i dati qui sotto",
+      "name": "Ragione sociale",
+      "vat": "Partita IVA o codice fiscale",
+      "lockedInUpdate": "Aggiornando una licenza il cliente non cambia. Per un altro cliente emetti una nuova licenza."
+    },
+    "modules": {
+      "all": "Abilita tutti i moduli di tutte le app (*)",
+      "allResult": "Tutti i moduli (*)",
+      "noRoles": "Non ci sono ancora ruoli. Crea un ruolo con i moduli da abilitare, poi torna qui.",
+      "createRole": "Crea un ruolo",
+      "roleSecondary_one": "{{count}} modulo · {{apps}}",
+      "roleSecondary_other": "{{count}} moduli · {{apps}}",
+      "currentModules": "Moduli della licenza attuale (togli quelli da non rinnovare)",
+      "extraModules": "Moduli aggiuntivi",
+      "result_one": "La licenza abiliterà {{count}} modulo",
+      "result_other": "La licenza abiliterà {{count}} moduli",
+      "empty": "Nessun modulo scelto."
+    },
+    "users": {
+      "maxUsers": "Utenti massimi",
+      "maxUsersHelper": "Utenti diversi che usano l'app negli ultimi 30 giorni",
+      "limitConcurrent": "Limita gli utenti contemporanei",
+      "maxConcurrent": "Utenti contemporanei",
+      "maxConcurrentHelper": "Utenti collegati nello stesso momento",
+      "noConcurrentLimit": "Nessun limite: conta solo il numero di utenti massimi.",
+      "maxInstances": "Istanze",
+      "maxInstancesHelper": "Installazioni dell'app che possono usare questa licenza (di solito 1)"
+    },
+    "dates": {
+      "expiresTitle": "Scadenza della licenza",
+      "years_one": "{{count}} anno da oggi",
+      "years_other": "{{count}} anni da oggi",
+      "extendYears_one": "+{{count}} anno dalla scadenza attuale",
+      "extendYears_other": "+{{count}} anni dalla scadenza attuale",
+      "expiresAt": "Scade il",
+      "daysFromToday_one": "Tra {{count}} giorno",
+      "daysFromToday_other": "Tra {{count}} giorni",
+      "maintenanceTitle": "Manutenzione (aggiornamenti e assistenza)",
+      "maintenanceSame": "Fino alla scadenza della licenza",
+      "maintenanceUntil": "Manutenzione fino al",
+      "versionTitle": "Versioni dell'app consentite",
+      "versionAny": "Qualsiasi versione",
+      "versionMajor": "Solo una versione principale",
+      "versionMajorField": "Versione principale",
+      "versionMajorHelper": "La licenza vale per le versioni {{v}}"
+    },
+    "installation": {
+      "fingerprint": "Fingerprint dell'installazione",
+      "fingerprintHelper": "Usa \"Leggi dal file del Portal\" con il file di \"Esporta Fingerprint\", oppure incollalo qui"
+    },
+    "summary": {
+      "replaces": "Sostituisce",
+      "customer": "Cliente",
+      "modules": "Moduli",
+      "maxUsers": "Utenti massimi",
+      "concurrent": "Utenti contemporanei",
+      "noLimit": "Nessun limite",
+      "instances": "Istanze",
+      "expires": "Scadenza",
+      "maintenance": "Fine manutenzione",
+      "version": "Versione massima",
+      "deployment": "Tipo di installazione",
+      "fingerprint": "Fingerprint",
+      "updateNote": "Dopo l'emissione la licenza attuale diventa Sostituita e il suo file non si potrà più scaricare. Il cliente continua a usarla finché non carichi la nuova sul Portal."
+    },
+    "warnings": {
+      "shortValidity": "La licenza scade tra meno di 30 giorni.",
+      "maintenanceAfterExpiry": "La manutenzione finisce dopo la scadenza della licenza: dopo la scadenza non serve, perché la licenza va comunque rinnovata.",
+      "concurrentAboveMax": "Gli utenti contemporanei superano gli utenti massimi: il limite che conta sarà quello degli utenti massimi.",
+      "sharedCodes": "Questi codici esistono in più app: {{codes}}. Nella licenza valgono per tutte le app che li hanno, non solo per quella del ruolo.",
+      "concurrentSupport": "Il limite di utenti contemporanei oggi lo applica solo SysAdmin. Le altre app lo ignorano e contano solo gli utenti massimi."
+    },
+    "errors": {
+      "chooseLicense": "Scegli la licenza da aggiornare.",
+      "customerName": "Scrivi la ragione sociale del cliente.",
+      "customerVat": "Scrivi la partita IVA o il codice fiscale.",
+      "customerVatLength": "Partita IVA o codice fiscale: al massimo 20 caratteri.",
+      "noModules": "Scegli almeno un ruolo, oppure abilita tutti i moduli.",
+      "maxUsers": "Gli utenti massimi devono essere almeno 1.",
+      "maxInstances": "Le istanze devono essere almeno 1.",
+      "concurrent": "Gli utenti contemporanei devono essere almeno 1, oppure togli il limite.",
+      "expires": "Indica la data di scadenza.",
+      "expiresPast": "La scadenza non può essere nel passato.",
+      "maintenance": "Indica la fine della manutenzione: il Portal la richiede.",
+      "maintenancePast": "La fine della manutenzione non può essere nel passato.",
+      "version": "La versione principale è un numero, per esempio 2.",
+      "fingerprint": "Il fingerprint è obbligatorio: il Portal rifiuta le licenze che non lo hanno."
+    },
+    "done": {
+      "title": "Licenza {{id}} emessa",
+      "updatedTitle": "Licenza aggiornata: la nuova è {{id}}",
+      "nextSteps": "Cosa fare adesso",
+      "steps": [
+        "Scarica il file firmato (.lic.json).",
+        "Apri il Portal del cliente, sezione Licenze, scegli il file e clicca «Carica su tutte le app»: un solo invio per tutte le applicazioni del server.",
+        "Il Portal mette la nuova licenza al posto di quella precedente; le app la leggono dal Portal al controllo successivo.",
+        "Se qualcosa non torna, la licenza resta modificabile da qui con Aggiorna."
+      ],
+      "download": "Scarica il file firmato",
+      "downloadAgain": "Scarica di nuovo",
+      "toLicenses": "Vai alle licenze",
+      "another": "Inizia un'altra procedura"
+    },
+    "help": {
+      "choose": {
+        "title": "Come funziona l'aggiornamento",
+        "points": [
+          "Una licenza firmata non si può modificare: si emette una licenza nuova, con un nuovo numero, già compilata con i dati di quella scelta.",
+          "La vecchia passa allo stato Sostituita e resta nello storico, collegata alla nuova.",
+          "Le licenze revocate o già sostituite non compaiono: non si aggiornano."
+        ]
+      },
+      "customer": {
+        "title": "Il cliente",
+        "points": [
+          "Il nome e la partita IVA (o il codice fiscale) finiscono nel file firmato e compaiono nel Portal del cliente.",
+          "Se il cliente è in anagrafica (pagina Clienti), sceglilo dall'elenco per non scrivere i dati a mano."
+        ]
+      },
+      "modules": {
+        "title": "Moduli e ruoli",
+        "points": [
+          "Un modulo è una funzione vendibile di un'app (per esempio i report di HelpDesk).",
+          "Un ruolo è un gruppo di moduli preparato una volta nella pagina Ruoli. Puoi sceglierne più d'uno: la licenza abilita la somma dei loro moduli.",
+          "«Tutti i moduli» (*) abilita ogni funzione di ogni app, anche quelle aggiunte in futuro.",
+          "Le app ignorano i moduli che non conoscono, senza errori."
+        ]
+      },
+      "users": {
+        "title": "I limiti sugli utenti",
+        "points": [
+          "Utenti massimi: quante persone diverse possono usare l'app. Conta chi ha fatto accesso negli ultimi 30 giorni. Raggiunto il limite, i nuovi utenti non entrano; chi è già attivo e gli amministratori sì.",
+          "Utenti contemporanei: quante persone collegate nello stesso momento. È facoltativo e oggi lo applica solo SysAdmin.",
+          "Istanze: quante installazioni dell'app possono usare la stessa licenza. Di norma 1."
+        ]
+      },
+      "dates": {
+        "title": "Scadenza, manutenzione e versione",
+        "points": [
+          "Alla scadenza l'app non si ferma: per 30 giorni funziona tutto e gli amministratori vedono un avviso; poi va in sola lettura (si consulta ma non si modifica nulla) finché non arriva una licenza nuova.",
+          "La manutenzione dà diritto ad aggiornamenti e assistenza. Quando finisce non si blocca nulla, compare solo un avviso. Il Portal la richiede.",
+          "La versione massima limita le versioni dell'app che possono usare la licenza: «Qualsiasi versione» vale sempre; «2.x» vale per le 2.0, 2.1… ma non per la 3.0."
+        ]
+      },
+      "installation": {
+        "title": "Il fingerprint",
+        "points": [
+          "Il fingerprint identifica il server del cliente, non la singola app: tutte le app installate sullo stesso server hanno lo stesso fingerprint.",
+          "Esporta i fingerprint dal Portal del cliente e usa «Leggi dal file del Portal»: se tutte le app sono su un server il campo si compila da solo, altrimenti scegli il server.",
+          "Copiata su un altro server la licenza non vale. Il tipo di installazione (on-premise, cloud, ibrida) è informativo."
+        ]
+      },
+      "summary": {
+        "title": "Dopo l'emissione",
+        "points": [
+          "La licenza viene firmata da LicServer: le app controllano la firma, quindi il file non si può modificare a mano.",
+          "Scarica il file e caricalo sul Portal del cliente: finché non lo carichi, il cliente continua a usare la licenza precedente.",
+          "Se hai sbagliato qualcosa, usa Aggiorna: la licenza corretta prende il posto di questa."
+        ]
+      }
+    }
+  },
+  "guide": {
+    "pageTitle": "Guida",
+    "subtitle": "Come si emettono, si consegnano e si gestiscono le licenze PramaIA",
+    "toWizards": "Procedure guidate",
+    "contents": "Contenuto",
+    "sections": {
+      "flow": {
+        "title": "Come funziona",
+        "paragraphs": [
+          "LicServer emette le licenze delle app PramaIA e le firma con la propria chiave. Le installazioni dei clienti non si collegano a LicServer: ricevono un file firmato e ne controllano la firma da sole, senza connessione.",
+          "Il percorso di una licenza è sempre lo stesso:"
+        ],
+        "points": [
+          "1. Prepari una volta i ruoli, cioè i gruppi di moduli che vendi insieme (pagina Ruoli).",
+          "2. Emetti la licenza per il cliente: moduli, limiti di utenti, scadenze, installazione.",
+          "3. Scarichi il file firmato (.lic.json).",
+          "4. Lo carichi sul Portal del cliente, che lo distribuisce alle sue app.",
+          "5. Per cambiare qualcosa emetti una licenza aggiornata e la ricarichi sul Portal."
+        ]
+      },
+      "before": {
+        "title": "Prima di iniziare",
+        "paragraphs": [
+          "Per emettere una licenza servono:"
+        ],
+        "points": [
+          "Ragione sociale e partita IVA o codice fiscale del cliente. Se il cliente è nella pagina Clienti, lo scegli dall'elenco.",
+          "Il fingerprint dell'installazione, che si trova nel Portal del cliente. È obbligatorio: il Portal rifiuta le licenze che non lo hanno.",
+          "I moduli da abilitare, meglio se già raccolti in uno o più ruoli.",
+          "Le condizioni commerciali: quanti utenti, fino a quando, fino a quando c'è la manutenzione."
+        ],
+        "note": "Se il cliente ti ha mandato un file di richiesta dal Portal, importalo nella pagina Licenze (scheda Richieste Attivazione): fingerprint, catalogo dei moduli e moduli richiesti sono già compilati.",
+        "action": "Avvia: Nuova licenza"
+      },
+      "modules": {
+        "title": "Moduli e ruoli",
+        "paragraphs": [
+          "Ogni app dichiara le proprie funzioni vendibili, i moduli, con un codice (per esempio reports) e un nome. LicServer legge l'elenco direttamente dalle app attraverso il Portal.",
+          "Un ruolo raccoglie moduli di una o più app sotto un nome (per esempio «HelpDesk base» o «Pacchetto Comune»). Quando emetti una licenza scegli uno o più ruoli e la licenza abilita la somma dei loro moduli."
+        ],
+        "table": [
+          [
+            "*",
+            "Tutti i moduli di tutte le app, anche quelli aggiunti in futuro."
+          ],
+          [
+            "Nome dell'app (es. helpdesk)",
+            "Modulo generico: abilita i moduli di base dell'app. Serve per le licenze emesse prima dei moduli."
+          ],
+          [
+            "Moduli sconosciuti",
+            "Se un'app non conosce un codice lo ignora, senza errori."
+          ],
+          [
+            "Funzioni sempre disponibili",
+            "Le funzioni minime (per esempio la configurazione e il rinnovo della licenza) non si vendono e restano sempre attive."
+          ]
+        ],
+        "note": "Limite attuale: nel file i moduli sono un elenco unico, senza l'app. Se due app usano lo stesso codice (per esempio reports), abilitarlo per una lo abilita anche per l'altra. Le procedure guidate te lo segnalano.",
+        "action": "Vai ai ruoli"
+      },
+      "dates": {
+        "title": "Scadenze, manutenzione e versione",
+        "table": [
+          [
+            "Scadenza",
+            "Ultimo giorno di validità. Dopo la scadenza l'app funziona ancora per 30 giorni di tolleranza, con un avviso agli amministratori; poi va in sola lettura: si consultano i dati ma non si crea né si modifica nulla. Restano possibili il rinnovo della licenza e poche altre operazioni."
+          ],
+          [
+            "Fine manutenzione",
+            "Fino a quando il cliente ha diritto ad aggiornamenti e assistenza. Quando finisce non si blocca nulla: compare un avviso e gli aggiornamenti non sono più disponibili. È obbligatoria per il Portal; di solito coincide con la scadenza."
+          ],
+          [
+            "Versione massima",
+            "Le versioni dell'app che possono usare la licenza. 999.x = qualsiasi versione; 2.x = le versioni 2.0, 2.1… ma non la 3.0. Obbligatoria per il Portal."
+          ]
+        ],
+        "note": "Per non arrivare alla sola lettura, rinnova prima della scadenza con «Aggiorna o rinnova una licenza»: puoi spostare la scadenza di uno o più anni da quella attuale.",
+        "action": "Avvia: Nuova licenza"
+      },
+      "users": {
+        "title": "Utenti massimi, utenti contemporanei e istanze",
+        "table": [
+          [
+            "Utenti massimi",
+            "Quante persone diverse possono usare l'app. Sono «attivi» gli utenti che hanno fatto accesso negli ultimi 30 giorni. Raggiunto il limite, un nuovo utente riceve un messaggio e non entra; chi è già attivo e gli amministratori non vengono mai bloccati."
+          ],
+          [
+            "Utenti contemporanei",
+            "Quante persone possono essere collegate nello stesso momento (con attività negli ultimi minuti). È facoltativo: lasciato vuoto non c'è limite. Oggi lo applica solo SysAdmin; le altre app lo ignorano."
+          ],
+          [
+            "Istanze",
+            "Quante installazioni della stessa app possono usare la licenza. Di norma 1; di più per ambienti con più server."
+          ]
+        ],
+        "note": "Esempio: 50 utenti massimi e 10 contemporanei vuol dire che 50 persone hanno l'accesso, ma solo 10 alla volta possono lavorare (nelle app che applicano il limite).",
+        "action": "Avvia: Nuova licenza"
+      },
+      "installation": {
+        "title": "Installazione e fingerprint",
+        "paragraphs": [
+          "Il fingerprint è un'impronta del server del cliente, non della singola app: tutte le app installate sullo stesso server hanno lo stesso fingerprint. La licenza vale solo su quel server.",
+          "Nel Portal del cliente usa «Esporta Fingerprint»: il file elenca ogni app con il suo fingerprint, quindi lo stesso valore compare ripetuto per ogni app dello stesso server. In LicServer non serve cercarlo: il pulsante «Leggi dal file del Portal» lo compila da solo, oppure ti fa scegliere il server se nel file ce n'è più d'uno.",
+          "Se il cliente cambia server serve una licenza aggiornata con il nuovo fingerprint. Il tipo di installazione (on-premise, cloud, ibrida) è solo informativo."
+        ]
+      },
+      "deliver": {
+        "title": "Consegnare la licenza al cliente",
+        "points": [
+          "Dopo l'emissione scarica il file firmato (.lic.json): dalla procedura guidata, dal messaggio di conferma o dal pulsante di download nella tabella delle licenze.",
+          "Nel Portal del cliente apri Licenze, scegli il file e clicca «Carica su tutte le app»: la licenza vale per tutto il server e un solo invio la attiva su ogni applicazione, al posto della precedente. Lo stesso vale ai rinnovi.",
+          "Le app leggono la licenza dal Portal da sole: non serve intervenire sui server.",
+          "Il file non va modificato: anche un solo carattere cambiato rende la firma non valida."
+        ],
+        "note": "Per controllare un file ricevuto o caricato altrove usa la scheda Verifica File della pagina Licenze."
+      },
+      "update": {
+        "title": "Aggiornare o rinnovare una licenza",
+        "paragraphs": [
+          "Un file firmato non si può modificare. Per aggiungere un modulo, cambiare gli utenti o spostare la scadenza si emette una licenza nuova, con un nuovo numero, al posto di quella esistente.",
+          "La vecchia diventa «Sostituita»: resta nello storico, collegata alla nuova, ma il suo file non si scarica più. Il cliente continua a usarla finché non carichi la nuova sul Portal."
+        ],
+        "action": "Avvia: Aggiorna o rinnova"
+      },
+      "revoke": {
+        "title": "Revocare una licenza",
+        "paragraphs": [
+          "La revoca, dal pulsante nella tabella delle licenze, chiede un motivo e segna la licenza come Revocata: il file non si può più scaricare né aggiornare, e il controllo online di LicServer la dà per non valida.",
+          "Attenzione: le installazioni del cliente non se ne accorgono. Le app controllano solo la firma del file, che resta valida fino alla scadenza, e il Portal non ha un comando per togliere una licenza.",
+          "Per cambiare davvero cosa può usare un cliente, carica sul suo Portal una licenza diversa (per esempio aggiornata con meno moduli o con una scadenza vicina)."
+        ]
+      },
+      "statuses": {
+        "title": "Gli stati di una licenza",
+        "table": [
+          [
+            "Attiva",
+            "Valida e distribuibile."
+          ],
+          [
+            "Scaduta",
+            "Passata la data di scadenza. Si può rinnovare con Aggiorna."
+          ],
+          [
+            "Sospesa",
+            "Ferma temporaneamente. Si può aggiornare."
+          ],
+          [
+            "Sostituita",
+            "Rimpiazzata da una licenza aggiornata. Il dettaglio indica quale. Non si scarica più."
+          ],
+          [
+            "Revocata",
+            "Annullata da un amministratore, con data, autore e motivo. Non si scarica né si aggiorna."
+          ],
+          [
+            "In attesa / Disattivata",
+            "Stati delle richieste di attivazione e delle licenze disattivate dal cliente."
+          ]
+        ]
+      }
+    }
+  },
+  "fingerprintFile": {
+    "button": "Leggi dal file del Portal",
+    "single_one": "Fingerprint compilato: l'unica app del file è su questo server.",
+    "single_other": "Fingerprint compilato: tutte le {{count}} app del file sono sullo stesso server, quindi hanno lo stesso fingerprint.",
+    "multiple": "Nel file ci sono {{count}} server diversi. Scegli quello su cui gira l'app a cui è destinata la licenza.",
+    "server_one": "Server {{n}} · {{count}} app",
+    "server_other": "Server {{n}} · {{count}} app",
+    "missing": "Senza fingerprint (app non raggiungibili dal Portal al momento dell'esportazione): {{apps}}.",
+    "noneFound": "Nel file non c'è nessun fingerprint: le app non hanno risposto al Portal. Riprova l'esportazione con le app avviate.",
+    "invalid": "Il file non è un'esportazione del Portal. Usa \"Esporta Fingerprint\" oppure il file di richiesta licenza."
   }
 }

@@ -17,12 +17,15 @@ import BlockIcon from '@mui/icons-material/Block';
 import VerifiedIcon from '@mui/icons-material/Verified';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import DeleteIcon from '@mui/icons-material/Delete';
+import UpgradeIcon from '@mui/icons-material/Upgrade';
 import { useTranslation } from 'react-i18next';
 import { PramaLayout } from '../components/PramaLayout';
 import { apiClient } from '../services/apiClient';
 import { authGuard } from '../services/authGuard';
 import KeyIcon from '@mui/icons-material/Key';
 import { PageHeader } from '../components/ui';
+import { FingerprintFromFile } from '../components/FingerprintFromFile';
+import { Role, rolesApi, groupRoleModules } from '../services/modules';
 
 // Types
 interface Customer {
@@ -35,6 +38,7 @@ interface Entitlements {
   max_users: number;
   max_instances: number;
   max_version?: string;
+  max_concurrent_users?: number | null;
 }
 
 interface Environment {
@@ -79,6 +83,11 @@ interface License {
   tenant_id?: string;
   apps_entitlements?: Record<string, AppEntitlement>;
   global_limits?: GlobalLimits;
+  revoked_at?: string | null;
+  revoked_by?: string | null;
+  revocation_reason?: string | null;
+  replaces_license_id?: string | null;
+  replaced_by_license_id?: string | null;
 }
 
 interface LicenseListResponse {
@@ -163,7 +172,13 @@ const STATUS_COLORS: Record<string, 'success' | 'warning' | 'error' | 'info' | '
   revoked: 'error',
   deactivated: 'default',
   suspended: 'warning',
+  superseded: 'default',
 };
+
+// Stati da cui si può aggiornare o revocare una licenza (come nel backend)
+const UPDATABLE_STATUSES = ['active', 'expired', 'suspended'];
+// Licenze il cui file firmato non si scarica più (il backend risponde 409)
+const NOT_DISTRIBUTABLE_STATUSES = ['revoked', 'superseded'];
 
 // Type for apps loaded from backend
 interface AppConfig {
@@ -171,6 +186,7 @@ interface AppConfig {
   name: string;
   description?: string;
   modules: string[];
+  modules_catalog?: ActivationRequestModuleCatalogEntry[];
 }
 
 interface AppsConfigResponse {
@@ -216,12 +232,29 @@ const LicensesPage: React.FC = () => {
     modules: [] as string[],
     max_users: 10,
     max_instances: 1,
+    max_version: '999.x',
+    max_concurrent_users: '',
     deployment_type: 'on_prem',
     fingerprint: '',
     expires_at: '',
     maintenance_until: '',
   });
   
+  // Ruoli (gruppi di moduli, pagina /roles): in modalità non multi-app la licenza abilita
+  // i moduli dei ruoli scelti più gli eventuali moduli aggiuntivi (newLicense.modules,
+  // precompilati da una richiesta importata).
+  // "Aggiorna licenza": licenza che verrà sostituita da quella emessa dal dialog
+  const [replacingLicense, setReplacingLicense] = useState<License | null>(null);
+  // Ultima licenza emessa, per offrire subito il download del file firmato
+  const [lastIssuedId, setLastIssuedId] = useState<string | null>(null);
+  // Revoca
+  const [revokeTarget, setRevokeTarget] = useState<License | null>(null);
+  const [revokeReason, setRevokeReason] = useState('');
+  const [revoking, setRevoking] = useState(false);
+
+  const [roles, setRoles] = useState<Role[]>([]);
+  const [selectedRoleIds, setSelectedRoleIds] = useState<number[]>([]);
+
   // Multi-app state
   const [useMultiApp, setUseMultiApp] = useState(false);
   const [appsEntitlements, setAppsEntitlements] = useState<Record<string, AppEntitlement>>({});
@@ -264,10 +297,13 @@ const LicensesPage: React.FC = () => {
       
       // Collect all unique modules from all apps
       const allModules = new Set<string>();
+      const catalogInfo: Record<string, ActivationRequestModuleCatalogEntry> = {};
       data.apps.forEach(app => {
         app.modules.forEach(m => allModules.add(m));
+        (app.modules_catalog || []).forEach(entry => { catalogInfo[entry.code] = entry; });
       });
       setModulesOptions(Array.from(allModules).sort());
+      setModuleCatalogInfo((prev) => ({ ...catalogInfo, ...prev }));
     } catch (err) {
       console.error('Failed to load apps config:', err);
       // Nessuna app inventata: una licenza firmata per un'app inesistente sarebbe un danno silenzioso.
@@ -343,8 +379,20 @@ const LicensesPage: React.FC = () => {
   }, [loadLicenses, loadAppsConfig, loadActivationRequests, isAdmin]);
 
   useEffect(() => {
-    if (createDialogOpen) loadCustomers();
+    if (createDialogOpen) {
+      loadCustomers();
+      rolesApi.list().then(setRoles).catch((err) => console.error('Failed to load roles:', err));
+    }
   }, [createDialogOpen]);
+
+  const selectedRoles = roles.filter((r) => selectedRoleIds.includes(r.id));
+  const roleModulesByApp = groupRoleModules(selectedRoles);
+  const appDisplayName = (appId: string) => availableApps.find((a) => a.id === appId)?.name || appId;
+  // Moduli della licenza (formato piatto, l'unico che il Portal legge oggi): ruoli + aggiuntivi
+  const effectiveModules = Array.from(new Set([
+    ...Object.values(roleModulesByApp).flat(),
+    ...newLicense.modules,
+  ])).sort();
 
   // Handlers
   const handleCreateLicense = async () => {
@@ -360,9 +408,11 @@ const LicensesPage: React.FC = () => {
         },
         validity: {
           expires_at: newLicense.expires_at,
-          maintenance_until: newLicense.maintenance_until || undefined,
+          // Il Portal rifiuta le licenze senza fine manutenzione: se vuota coincide con la scadenza
+          maintenance_until: newLicense.maintenance_until || newLicense.expires_at,
         },
       };
+      const concurrent = parseInt(newLicense.max_concurrent_users, 10);
       
       // Add multi-app entitlements if enabled, otherwise use legacy entitlements
       if (useMultiApp && Object.keys(appsEntitlements).length > 0) {
@@ -381,38 +431,106 @@ const LicensesPage: React.FC = () => {
           modules: [],
           max_users: totalUsers || 1,
           max_instances: totalInstances || 1,
+          max_version: newLicense.max_version.trim(),
         };
       } else {
         payload.entitlements = {
-          modules: newLicense.modules,
+          modules: effectiveModules,
           max_users: newLicense.max_users,
           max_instances: newLicense.max_instances,
+          max_version: newLicense.max_version.trim(),
+          ...(concurrent >= 1 ? { max_concurrent_users: concurrent } : {}),
         };
       }
       
-      await apiClient.post('/api/licenses/issue-license', payload);
-      setSuccess(t('licenses.createdSuccess'));
+      const endpoint = replacingLicense
+        ? `/api/licenses/${encodeURIComponent(replacingLicense.license_id)}/replace`
+        : '/api/licenses/issue-license';
+      const result = await apiClient.post<{ license: License }>(endpoint, payload);
+      const newId = result.license.license_id;
+      setSuccess(replacingLicense
+        ? t('licenses.replace.success', { newId, oldId: replacingLicense.license_id })
+        : t('licenses.createdSuccess'));
+      setLastIssuedId(newId);
       setCreateDialogOpen(false);
-      // Reset form
-      setNewLicense({
-        customer_name: '',
-        customer_vat: '',
-        modules: [],
-        max_users: 10,
-        max_instances: 1,
-        deployment_type: 'on_prem',
-        fingerprint: '',
-        expires_at: '',
-        maintenance_until: '',
-      });
-      setUseMultiApp(false);
-      setAppsEntitlements({});
-      setGlobalLimits({ total_users: -1, total_instances: -1, total_apps: -1 });
+      resetCreateForm();
       loadLicenses();
     } catch (err: any) {
       setError(err.message);
     }
   };
+
+  const resetCreateForm = () => {
+    setReplacingLicense(null);
+    setNewLicense({
+      customer_name: '',
+      customer_vat: '',
+      modules: [],
+      max_users: 10,
+      max_instances: 1,
+      max_version: '999.x',
+      max_concurrent_users: '',
+      deployment_type: 'on_prem',
+      fingerprint: '',
+      expires_at: '',
+      maintenance_until: '',
+    });
+    setUseMultiApp(false);
+    setSelectedRoleIds([]);
+    setAppsEntitlements({});
+    setGlobalLimits({ total_users: -1, total_instances: -1, total_apps: -1 });
+  };
+
+  const closeCreateDialog = () => {
+    setCreateDialogOpen(false);
+    // I dati precompilati da "Aggiorna" non devono restare per una nuova licenza
+    if (replacingLicense) resetCreateForm();
+  };
+
+  // "Aggiorna licenza": apre il dialog di creazione con i dati della licenza. Si emette una
+  // licenza nuova (nuovo ID) e la vecchia viene segnata come sostituita.
+  const handleOpenReplace = (license: License) => {
+    const multi = !!license.apps_entitlements && Object.keys(license.apps_entitlements).length > 0;
+    setReplacingLicense(license);
+    setNewLicense({
+      customer_name: license.customer.name,
+      customer_vat: license.customer.vat_or_cf,
+      modules: multi ? [] : [...license.entitlements.modules],
+      max_users: license.entitlements.max_users,
+      max_instances: license.entitlements.max_instances,
+      max_version: license.entitlements.max_version || '999.x',
+      max_concurrent_users: license.entitlements.max_concurrent_users ? String(license.entitlements.max_concurrent_users) : '',
+      deployment_type: license.environment.deployment_type || 'on_prem',
+      fingerprint: license.environment.fingerprint || '',
+      expires_at: license.validity.expires_at || '',
+      maintenance_until: license.validity.maintenance_until || '',
+    });
+    setSelectedRoleIds([]);
+    setUseMultiApp(multi);
+    setAppsEntitlements(multi ? JSON.parse(JSON.stringify(license.apps_entitlements)) : {});
+    if (license.global_limits) setGlobalLimits({ ...license.global_limits });
+    setCreateDialogOpen(true);
+  };
+
+  const handleRevoke = async () => {
+    if (!revokeTarget || !revokeReason.trim()) return;
+    setRevoking(true);
+    try {
+      await apiClient.post('/api/licenses/revoke', { license_id: revokeTarget.license_id, reason: revokeReason.trim() });
+      setSuccess(t('licenses.revoke.success', { id: revokeTarget.license_id }));
+      setLastIssuedId(null);
+      setRevokeTarget(null);
+      setRevokeReason('');
+      loadLicenses();
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setRevoking(false);
+    }
+  };
+
+  const statusLabel = (status?: string) =>
+    status ? t(`licenses.statusLabels.${status}`, { defaultValue: status }) : '';
 
   // Multi-app helpers
   const addAppEntitlement = (appId: string) => {
@@ -564,6 +682,7 @@ const LicensesPage: React.FC = () => {
       fingerprint: req.fingerprint || '',
     }));
     setUseMultiApp(false);
+    setSelectedRoleIds([]);
     setCreateDialogOpen(true);
   };
 
@@ -583,10 +702,12 @@ const LicensesPage: React.FC = () => {
     return new Date(dateStr).toLocaleDateString('it-IT');
   };
 
-  // Voce del menu "Moduli": codice + nome/descrizione dal catalogo, se noti (richiesta importata).
-  // Senza catalogo (es. moduli da /api/config/apps) resta il solo codice, come prima.
-  const renderModuleOption = (code: string) => {
-    const entry = moduleCatalogInfo[code];
+  // Voce del menu "Moduli": codice + nome/descrizione dal catalogo, se noti (catalogo letto
+  // dalle app tramite /api/config/apps, o richiesta importata). Senza catalogo resta il solo codice.
+  const renderModuleOption = (code: string, appId?: string) => {
+    // Con l'app nota usa il suo catalogo: app diverse hanno codici uguali (es. "reports")
+    const appEntry = appId ? availableApps.find((a) => a.id === appId)?.modules_catalog?.find((e) => e.code === code) : undefined;
+    const entry = appEntry || moduleCatalogInfo[code];
     const name = pickLocalized(entry?.name, i18n.language);
     const description = pickLocalized(entry?.description, i18n.language);
     if (!name && !description) return code;
@@ -613,7 +734,16 @@ const LicensesPage: React.FC = () => {
         </Alert>
       )}
       {success && (
-        <Alert severity="success" sx={{ mb: 2 }} onClose={() => setSuccess(null)}>
+        <Alert
+          severity="success"
+          sx={{ mb: 2 }}
+          onClose={() => { setSuccess(null); setLastIssuedId(null); }}
+          action={lastIssuedId ? (
+            <Button color="inherit" size="small" startIcon={<DownloadIcon />} onClick={() => handleDownloadLicense(lastIssuedId)}>
+              {t('licenses.replace.downloadNew')}
+            </Button>
+          ) : undefined}
+        >
           {success}
         </Alert>
       )}
@@ -658,6 +788,7 @@ const LicensesPage: React.FC = () => {
                 <MenuItem value="expired">{t('licenses.toolbar.statusExpired')}</MenuItem>
                 <MenuItem value="revoked">{t('licenses.toolbar.statusRevoked')}</MenuItem>
                 <MenuItem value="suspended">{t('licenses.toolbar.statusSuspended')}</MenuItem>
+                <MenuItem value="superseded">{t('licenses.statusLabels.superseded')}</MenuItem>
               </Select>
             </FormControl>
             
@@ -675,7 +806,7 @@ const LicensesPage: React.FC = () => {
               <Button
                 variant="contained"
                 startIcon={<AddIcon />}
-                onClick={() => setCreateDialogOpen(true)}
+                onClick={() => { if (replacingLicense) resetCreateForm(); setCreateDialogOpen(true); }}
               >
                 {t('licenses.toolbar.newLicense')}
               </Button>
@@ -739,11 +870,19 @@ const LicensesPage: React.FC = () => {
                       </TableCell>
                       <TableCell>{formatDate(license.validity.expires_at)}</TableCell>
                       <TableCell>
-                        <Chip
-                          label={license.status}
-                          size="small"
-                          color={STATUS_COLORS[license.status] || 'default'}
-                        />
+                        <Tooltip title={
+                          license.status === 'superseded' && license.replaced_by_license_id
+                            ? t('licenses.replace.replacedBy', { id: license.replaced_by_license_id })
+                            : license.status === 'revoked' && license.revocation_reason
+                              ? t('licenses.revoke.reasonShort', { reason: license.revocation_reason })
+                              : ''
+                        }>
+                          <Chip
+                            label={statusLabel(license.status)}
+                            size="small"
+                            color={STATUS_COLORS[license.status] || 'default'}
+                          />
+                        </Tooltip>
                       </TableCell>
                       <TableCell align="right">
                         <Tooltip title={t('licenses.table.view')}>
@@ -751,14 +890,33 @@ const LicensesPage: React.FC = () => {
                             <VisibilityIcon fontSize="small" />
                           </IconButton>
                         </Tooltip>
-                        <Tooltip title={t('licenses.table.downloadSigned')}>
-                          <IconButton
-                            size="small"
-                            onClick={() => handleDownloadLicense(license.license_id)}
-                          >
-                            <DownloadIcon fontSize="small" />
-                          </IconButton>
+                        <Tooltip title={NOT_DISTRIBUTABLE_STATUSES.includes(license.status)
+                          ? t('licenses.table.downloadBlocked')
+                          : t('licenses.table.downloadSigned')}>
+                          <span>
+                            <IconButton
+                              size="small"
+                              disabled={NOT_DISTRIBUTABLE_STATUSES.includes(license.status)}
+                              onClick={() => handleDownloadLicense(license.license_id)}
+                            >
+                              <DownloadIcon fontSize="small" />
+                            </IconButton>
+                          </span>
                         </Tooltip>
+                        {isAdmin && UPDATABLE_STATUSES.includes(license.status) && (
+                          <>
+                            <Tooltip title={t('licenses.table.update')}>
+                              <IconButton size="small" color="primary" onClick={() => handleOpenReplace(license)}>
+                                <UpgradeIcon fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                            <Tooltip title={t('licenses.table.revoke')}>
+                              <IconButton size="small" color="warning" onClick={() => { setRevokeTarget(license); setRevokeReason(''); }}>
+                                <BlockIcon fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                          </>
+                        )}
                         {isAdmin && (
                           <Tooltip title={t('licenses.table.delete')}>
                             <IconButton
@@ -971,9 +1129,16 @@ const LicensesPage: React.FC = () => {
       )}
 
       {/* Create License Dialog */}
-      <Dialog open={createDialogOpen} onClose={() => setCreateDialogOpen(false)} maxWidth="md" fullWidth>
-        <DialogTitle>{t('licenses.create.title')}</DialogTitle>
+      <Dialog open={createDialogOpen} onClose={closeCreateDialog} maxWidth="md" fullWidth>
+        <DialogTitle>
+          {replacingLicense ? t('licenses.replace.title', { id: replacingLicense.license_id }) : t('licenses.create.title')}
+        </DialogTitle>
         <DialogContent>
+          {replacingLicense && (
+            <Alert severity="info" sx={{ mt: 1 }}>
+              {t('licenses.replace.info', { id: replacingLicense.license_id })}
+            </Alert>
+          )}
           <Grid container spacing={2} sx={{ mt: 1 }}>
             {/* Customer Selection */}
             <Grid item xs={12}>
@@ -1028,26 +1193,69 @@ const LicensesPage: React.FC = () => {
                 </Grid>
                 <Grid item xs={12}>
                   <FormControl fullWidth size="small">
-                    <InputLabel>{t('licenses.create.enabledModules')}</InputLabel>
+                    <InputLabel>{t('licenses.create.roles')}</InputLabel>
                     <Select
                       multiple
-                      label={t('licenses.create.enabledModules')}
-                      value={newLicense.modules}
-                      onChange={(e) => setNewLicense({ ...newLicense, modules: e.target.value as string[] })}
-                      renderValue={(selected) => (
+                      label={t('licenses.create.roles')}
+                      value={selectedRoleIds}
+                      onChange={(e) => setSelectedRoleIds(e.target.value as number[])}
+                      renderValue={() => (
                         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                          {(selected as string[]).map((value) => (
-                            <Chip key={value} label={value} size="small" />
+                          {selectedRoles.map((role) => (
+                            <Chip key={role.id} label={role.name} size="small" />
                           ))}
                         </Box>
                       )}
                     >
-                      {modulesOptions.map((mod) => (
-                        <MenuItem key={mod} value={mod}>{renderModuleOption(mod)}</MenuItem>
-                      ))}
+                      {roles.length === 0 && (
+                        <MenuItem disabled>{t('licenses.create.noRoles')}</MenuItem>
+                      )}
+                      {roles.map((role) => {
+                        const apps = Array.from(new Set(role.modules.map((m) => m.app_id))).map(appDisplayName);
+                        return (
+                          <MenuItem key={role.id} value={role.id}>
+                            <Box>
+                              <Typography variant="body2" component="span"><strong>{role.name}</strong></Typography>
+                              <Typography variant="caption" color="text.secondary" display="block">
+                                {t('licenses.create.roleSummary', { count: role.modules.length, apps: apps.join(', ') })}
+                              </Typography>
+                            </Box>
+                          </MenuItem>
+                        );
+                      })}
                     </Select>
                   </FormControl>
                 </Grid>
+                {(Object.keys(roleModulesByApp).length > 0 || newLicense.modules.length > 0) && (
+                  <Grid item xs={12}>
+                    <Paper variant="outlined" sx={{ p: 1.5 }}>
+                      <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
+                        {t('licenses.create.resultingModules', { count: effectiveModules.length })}
+                      </Typography>
+                      {Object.entries(roleModulesByApp).map(([appId, codes]) => (
+                        <Box key={appId} sx={{ display: 'flex', alignItems: 'baseline', gap: 1, mb: 0.5, flexWrap: 'wrap' }}>
+                          <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 160 }}>{appDisplayName(appId)}</Typography>
+                          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                            {codes.map((code) => <Chip key={code} label={code} size="small" variant="outlined" />)}
+                          </Box>
+                        </Box>
+                      ))}
+                      {newLicense.modules.length > 0 && (
+                        <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
+                          <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 160 }}>{replacingLicense ? t('licenses.replace.currentModules') : t('licenses.create.extraModules')}</Typography>
+                          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                            {newLicense.modules.map((code) => (
+                              <Chip
+                                key={code} label={code} size="small" color="primary" variant="outlined"
+                                onDelete={() => setNewLicense({ ...newLicense, modules: newLicense.modules.filter((m) => m !== code) })}
+                              />
+                            ))}
+                          </Box>
+                        </Box>
+                      )}
+                    </Paper>
+                  </Grid>
+                )}
                 <Grid item xs={6} md={3}>
                   <TextField
                     label={t('licenses.create.maxUsers')}
@@ -1070,8 +1278,31 @@ const LicensesPage: React.FC = () => {
                     inputProps={{ min: 1 }}
                   />
                 </Grid>
+                <Grid item xs={6} md={3}>
+                  <TextField
+                    label={t('licenses.create.maxConcurrent')}
+                    type="number"
+                    fullWidth
+                    size="small"
+                    value={newLicense.max_concurrent_users}
+                    onChange={(e) => setNewLicense({ ...newLicense, max_concurrent_users: e.target.value })}
+                    inputProps={{ min: 1 }}
+                    helperText={t('licenses.create.maxConcurrentHelper')}
+                  />
+                </Grid>
               </>
             )}
+            <Grid item xs={6} md={3}>
+              <TextField
+                label={t('licenses.create.maxVersion')}
+                fullWidth
+                size="small"
+                required
+                value={newLicense.max_version}
+                onChange={(e) => setNewLicense({ ...newLicense, max_version: e.target.value })}
+                helperText={t('licenses.create.maxVersionHelper')}
+              />
+            </Grid>
             
             <Grid item xs={12} md={6}>
               <FormControl fullWidth size="small">
@@ -1092,11 +1323,18 @@ const LicensesPage: React.FC = () => {
                 label={t('licenses.create.fingerprint')}
                 fullWidth
                 size="small"
+                required
                 value={newLicense.fingerprint}
                 onChange={(e) => setNewLicense({ ...newLicense, fingerprint: e.target.value })}
                 placeholder={t('licenses.create.fingerprintPlaceholder')}
                 helperText={t('licenses.create.fingerprintHelper')}
               />
+              <Box sx={{ mt: 1 }}>
+                <FingerprintFromFile
+                  value={newLicense.fingerprint.trim()}
+                  onPick={(fp) => setNewLicense((prev: typeof newLicense) => ({ ...prev, fingerprint: fp }))}
+                />
+              </Box>
             </Grid>
             
             {/* Validity */}
@@ -1314,8 +1552,12 @@ const LicensesPage: React.FC = () => {
                                   onChange={(e) => updateAppEntitlement(appId, 'modules', e.target.value as string[])}
                                   renderValue={(selected) => (selected as string[]).join(', ')}
                                 >
-                                  {modulesOptions.map((mod) => (
-                                    <MenuItem key={mod} value={mod}>{renderModuleOption(mod)}</MenuItem>
+                                  {/* Solo i moduli di questa app (prima comparivano quelli di tutte le app) */}
+                                  {(availableApps.find((a) => a.id === appId)?.modules.length
+                                    ? availableApps.find((a) => a.id === appId)!.modules
+                                    : modulesOptions
+                                  ).map((mod) => (
+                                    <MenuItem key={mod} value={mod}>{renderModuleOption(mod, appId)}</MenuItem>
                                   ))}
                                 </Select>
                               </FormControl>
@@ -1331,13 +1573,14 @@ const LicensesPage: React.FC = () => {
           </Grid>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setCreateDialogOpen(false)}>{t('common.cancel')}</Button>
+          <Button onClick={closeCreateDialog}>{t('common.cancel')}</Button>
           <Button
             variant="contained"
             onClick={handleCreateLicense}
-            disabled={!newLicense.customer_name || !newLicense.customer_vat || !newLicense.expires_at}
+            disabled={!newLicense.customer_name || !newLicense.customer_vat || !newLicense.expires_at
+              || !newLicense.max_version.trim() || !newLicense.fingerprint.trim()}
           >
-            {t('licenses.create.createButton')}
+            {replacingLicense ? t('licenses.replace.submit') : t('licenses.create.createButton')}
           </Button>
         </DialogActions>
       </Dialog>
@@ -1347,7 +1590,7 @@ const LicensesPage: React.FC = () => {
         <DialogTitle>
           {t('licenses.view.title')}
           <Chip
-            label={selectedLicense?.status}
+            label={statusLabel(selectedLicense?.status)}
             size="small"
             color={STATUS_COLORS[selectedLicense?.status || ''] || 'default'}
             sx={{ ml: 2 }}
@@ -1359,6 +1602,23 @@ const LicensesPage: React.FC = () => {
               <Typography variant="h6" sx={{ mb: 2 }}>
                 {selectedLicense.license_id}
               </Typography>
+
+              {/* Storico: revoca e sostituzione */}
+              {selectedLicense.status === 'revoked' && (
+                <Alert severity="error" sx={{ mb: 2 }}>
+                  {t('licenses.revoke.details', {
+                    date: formatDate(selectedLicense.revoked_at || undefined),
+                    by: selectedLicense.revoked_by || '-',
+                    reason: selectedLicense.revocation_reason || '-',
+                  })}
+                </Alert>
+              )}
+              {selectedLicense.replaced_by_license_id && (
+                <Alert severity="info" sx={{ mb: 2 }}>{t('licenses.replace.replacedBy', { id: selectedLicense.replaced_by_license_id })}</Alert>
+              )}
+              {selectedLicense.replaces_license_id && (
+                <Alert severity="info" sx={{ mb: 2 }}>{t('licenses.replace.replaces', { id: selectedLicense.replaces_license_id })}</Alert>
+              )}
               
               <Typography variant="subtitle2" color="text.secondary">{t('licenses.view.customer')}</Typography>
               <Typography sx={{ mb: 2 }}>
@@ -1451,6 +1711,7 @@ const LicensesPage: React.FC = () => {
         <DialogActions>
           <Button
             startIcon={<DownloadIcon />}
+            disabled={!selectedLicense || NOT_DISTRIBUTABLE_STATUSES.includes(selectedLicense.status)}
             onClick={() => {
               if (selectedLicense) handleDownloadLicense(selectedLicense.license_id);
             }}
@@ -1458,6 +1719,36 @@ const LicensesPage: React.FC = () => {
             {t('licenses.view.downloadSigned')}
           </Button>
           <Button onClick={() => setViewDialogOpen(false)}>{t('common.close')}</Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Revoca */}
+      <Dialog open={!!revokeTarget} onClose={() => !revoking && setRevokeTarget(null)} maxWidth="sm" fullWidth>
+        <DialogTitle>{t('licenses.revoke.title', { id: revokeTarget?.license_id })}</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" sx={{ mb: 1 }}>
+            {t('licenses.revoke.what', { customer: revokeTarget?.customer.name })}
+          </Typography>
+          <Alert severity="warning" sx={{ mb: 2 }}>{t('licenses.revoke.limit')}</Alert>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            {t('licenses.revoke.hint')}
+          </Typography>
+          <TextField
+            label={t('licenses.revoke.reason')}
+            fullWidth
+            required
+            multiline
+            minRows={2}
+            autoFocus
+            value={revokeReason}
+            onChange={(e) => setRevokeReason(e.target.value)}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setRevokeTarget(null)} disabled={revoking}>{t('common.cancel')}</Button>
+          <Button color="error" variant="contained" onClick={handleRevoke} disabled={revoking || !revokeReason.trim()}>
+            {t('licenses.revoke.confirm')}
+          </Button>
         </DialogActions>
       </Dialog>
     </PramaLayout>

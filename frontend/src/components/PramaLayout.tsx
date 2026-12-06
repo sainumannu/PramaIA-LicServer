@@ -12,19 +12,21 @@ import {
   InputLabel,
   MenuItem,
   Select,
-  Button,
+  Drawer,
+  useMediaQuery,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
+import MenuIcon from '@mui/icons-material/Menu';
 import LogoutIcon from '@mui/icons-material/Logout';
 import HomeIcon from '@mui/icons-material/Home';
 import SettingsIcon from '@mui/icons-material/Settings';
-import KeyIcon from '@mui/icons-material/Key';
-import BusinessIcon from '@mui/icons-material/Business';
 import PaletteIcon from '@mui/icons-material/Palette';
 import { useTranslation } from 'react-i18next';
 import { authGuard, canAccessSettings } from '../services/authGuard';
 import { useThemeContext } from '../shared/ThemeProvider';
 import { ThemeName, themeOptions, APP_COLOR } from '../shared/theme';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { AppSidebar, SIDEBAR_WIDTH } from './AppSidebar';
 
 // Colori fissi dell'header: non seguono il tema (stesso principio in
 // C:/PramaIA-HelpDesk/docs/UI_HEADER.md §1 — l'header resta scuro in Light/Dark/Blue).
@@ -41,6 +43,9 @@ export const PramaLayout: React.FC<PramaLayoutProps> = ({ children, pageTitle })
   const user = authGuard.getCurrentUser();
   const { themeName, setThemeName } = useThemeContext();
   const { t } = useTranslation();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('md'));
+  const [drawerOpen, setDrawerOpen] = React.useState(false);
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
@@ -54,6 +59,18 @@ export const PramaLayout: React.FC<PramaLayoutProps> = ({ children, pageTitle })
         }}
       >
         <Toolbar sx={{ gap: 1 }}>
+          {/* Menu laterale su schermi stretti */}
+          {isMobile && (
+            <IconButton
+              size="small"
+              onClick={() => setDrawerOpen(true)}
+              aria-label={t('header.nav.openMenu')}
+              sx={{ color: '#fff' }}
+            >
+              <MenuIcon fontSize="small" />
+            </IconButton>
+          )}
+
           {/* Home */}
           <Tooltip title={t('header.home')}>
             <IconButton
@@ -92,34 +109,6 @@ export const PramaLayout: React.FC<PramaLayoutProps> = ({ children, pageTitle })
               </Typography>
             </>
           )}
-
-          {/* Navigation */}
-          <Box sx={{ display: 'flex', gap: 1, ml: 3 }}>
-            <Button
-              component="a"
-              href="/licenses"
-              size="small"
-              startIcon={<KeyIcon />}
-              sx={{
-                color: HEADER_TEXT_SECONDARY,
-                '&:hover': { color: APP_COLOR },
-              }}
-            >
-              {t('header.nav.licenses')}
-            </Button>
-            <Button
-              component="a"
-              href="/customers"
-              size="small"
-              startIcon={<BusinessIcon />}
-              sx={{
-                color: HEADER_TEXT_SECONDARY,
-                '&:hover': { color: APP_COLOR },
-              }}
-            >
-              {t('header.nav.customers')}
-            </Button>
-          </Box>
 
           <Box sx={{ flex: 1 }} />
 
@@ -208,22 +197,47 @@ export const PramaLayout: React.FC<PramaLayoutProps> = ({ children, pageTitle })
         </Toolbar>
       </AppBar>
 
-      <Box component="main" sx={{ flex: 1, py: 4, backgroundColor: 'background.default' }}>
-        <Container maxWidth="xl">{children}</Container>
-      </Box>
+      <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
+        {/* Menu laterale (le voci di navigazione non stanno più nell'header) */}
+        {isMobile ? (
+          <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)}>
+            <AppSidebar onNavigate={() => setDrawerOpen(false)} />
+          </Drawer>
+        ) : (
+          <Box
+            sx={{
+              width: SIDEBAR_WIDTH,
+              flexShrink: 0,
+              borderRight: 1,
+              borderColor: 'divider',
+              backgroundColor: 'background.paper',
+            }}
+          >
+            <Box sx={{ position: 'sticky', top: 64 }}>
+              <AppSidebar />
+            </Box>
+          </Box>
+        )}
 
-      <Box
-        component="footer"
-        sx={{
-          py: 2,
-          textAlign: 'center',
-          borderTop: '1px solid rgba(255,255,255,0.06)',
-          backgroundColor: 'background.paper',
-        }}
-      >
-        <Typography variant="caption" color="text.secondary">
-          {t('header.footer', { year: new Date().getFullYear() })}
-        </Typography>
+        <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+          <Box component="main" sx={{ flex: 1, py: 4, backgroundColor: 'background.default' }}>
+            <Container maxWidth="xl">{children}</Container>
+          </Box>
+
+          <Box
+            component="footer"
+            sx={{
+              py: 2,
+              textAlign: 'center',
+              borderTop: '1px solid rgba(255,255,255,0.06)',
+              backgroundColor: 'background.paper',
+            }}
+          >
+            <Typography variant="caption" color="text.secondary">
+              {t('header.footer', { year: new Date().getFullYear() })}
+            </Typography>
+          </Box>
+        </Box>
       </Box>
     </Box>
   );
