@@ -7,6 +7,7 @@ from backend.models import team_member  # noqa: F401
 from backend.models import license  # noqa: F401
 from backend.models import customer  # noqa: F401
 from backend.models import cached_app  # noqa: F401
+from backend.models import role  # noqa: F401
 
 logger = logging.getLogger("pramaia-licserver.db")
 
