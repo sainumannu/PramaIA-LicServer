@@ -6,7 +6,7 @@ import {
   FormControl, InputLabel, Select, MenuItem, Grid, Alert, Tooltip,
   TablePagination, InputAdornment, CircularProgress, Tabs, Tab,
   Accordion, AccordionSummary, AccordionDetails, Switch, FormControlLabel,
-  Divider,
+  Divider, Checkbox,
 } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import AddIcon from '@mui/icons-material/Add';
@@ -533,24 +533,68 @@ const LicensesPage: React.FC = () => {
     status ? t(`licenses.statusLabels.${status}`, { defaultValue: status }) : '';
 
   // Multi-app helpers
-  const addAppEntitlement = (appId: string) => {
-    if (!appsEntitlements[appId]) {
-      setAppsEntitlements({
-        ...appsEntitlements,
-        [appId]: {
-          enabled: true,
-          modules: [],
-          users: { admin: 1, standard: 5, viewer: 10 },
-          max_instances: 1,
-        },
-      });
-    }
+  // Moduli del catalogo dell'app (letto dall'app stessa tramite /api/config/apps)
+  const appCatalogModules = (appId: string): string[] =>
+    availableApps.find((a) => a.id === appId)?.modules || [];
+
+  // Un'app spuntata parte con tutti i suoi moduli: di solito si toglie qualcosa, non si aggiunge
+  const newAppEntitlement = (appId: string): AppEntitlement => ({
+    enabled: true,
+    modules: [...appCatalogModules(appId)],
+    users: { admin: 1, standard: 5, viewer: 10 },
+    max_instances: 1,
+  });
+
+  const toggleAppEntitlement = (appId: string, checked: boolean) => {
+    setAppsEntitlements((prev) => {
+      const updated = { ...prev };
+      if (checked) {
+        if (!updated[appId]) updated[appId] = newAppEntitlement(appId);
+      } else {
+        delete updated[appId];
+      }
+      return updated;
+    });
   };
 
-  const removeAppEntitlement = (appId: string) => {
-    const updated = { ...appsEntitlements };
-    delete updated[appId];
-    setAppsEntitlements(updated);
+  // "Tutte le app": aggiunge quelle mancanti (con tutti i moduli), lascia com'erano le altre
+  const toggleAllAppEntitlements = (checked: boolean) => {
+    setAppsEntitlements((prev) => {
+      if (!checked) return {};
+      const updated = { ...prev };
+      availableApps.forEach((app) => {
+        if (!updated[app.id]) updated[app.id] = newAppEntitlement(app.id);
+      });
+      return updated;
+    });
+  };
+
+  // Copia i limiti utenti per ruolo e le istanze di un'app su tutte le app spuntate
+  const applyLimitsToAllApps = (sourceAppId: string) => {
+    setAppsEntitlements((prev) => {
+      const source = prev[sourceAppId];
+      if (!source) return prev;
+      const updated: Record<string, AppEntitlement> = {};
+      Object.entries(prev).forEach(([id, ent]: [string, AppEntitlement]) => {
+        updated[id] = { ...ent, users: { ...source.users }, max_instances: source.max_instances };
+      });
+      return updated;
+    });
+  };
+
+  const toggleAppModule = (appId: string, code: string, checked: boolean) => {
+    setAppsEntitlements((prev) => {
+      const current = prev[appId]?.modules || [];
+      const modules = checked ? Array.from(new Set([...current, code])) : current.filter((m) => m !== code);
+      return { ...prev, [appId]: { ...prev[appId], modules } };
+    });
+  };
+
+  const setAllAppModules = (appId: string, codes: string[], checked: boolean) => {
+    setAppsEntitlements((prev) => ({
+      ...prev,
+      [appId]: { ...prev[appId], modules: checked ? [...codes] : [] },
+    }));
   };
 
   const updateAppEntitlement = (appId: string, field: string, value: any) => {
@@ -1441,41 +1485,69 @@ const LicensesPage: React.FC = () => {
                       {appsError}
                     </Alert>
                   )}
-                  <FormControl fullWidth size="small">
-                    <InputLabel>{t('licenses.create.addApp')}</InputLabel>
-                    <Select
-                      label={t('licenses.create.addApp')}
-                      value=""
-                      onChange={(e) => addAppEntitlement(e.target.value as string)}
-                    >
-                      {availableApps.filter(app => !appsEntitlements[app.id]).map((app) => (
-                        <MenuItem key={app.id} value={app.id}>
-                          {app.name} - {app.description}
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
+                  <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
+                    {t('licenses.create.appsChecklistHelper')}
+                  </Typography>
+                  {availableApps.length > 0 && (() => {
+                    const selectedCount = availableApps.filter((a) => appsEntitlements[a.id]).length;
+                    return (
+                      <Paper variant="outlined" sx={{ px: 2, py: 1 }}>
+                        <FormControlLabel
+                          control={
+                            <Checkbox
+                              size="small"
+                              checked={selectedCount === availableApps.length}
+                              indeterminate={selectedCount > 0 && selectedCount < availableApps.length}
+                              onChange={(e) => toggleAllAppEntitlements(e.target.checked)}
+                            />
+                          }
+                          label={<strong>{t('licenses.create.selectAllApps', { selected: selectedCount, total: availableApps.length })}</strong>}
+                        />
+                        <Divider sx={{ my: 0.5 }} />
+                        <Grid container>
+                          {availableApps.map((app) => (
+                            <Grid item xs={12} sm={6} key={app.id}>
+                              <FormControlLabel
+                                control={
+                                  <Checkbox
+                                    size="small"
+                                    checked={!!appsEntitlements[app.id]}
+                                    onChange={(e) => toggleAppEntitlement(app.id, e.target.checked)}
+                                  />
+                                }
+                                label={<Typography variant="body2">{app.name}</Typography>}
+                              />
+                            </Grid>
+                          ))}
+                        </Grid>
+                      </Paper>
+                    );
+                  })()}
                 </Grid>
                 
                 {/* App Entitlements */}
                 {Object.entries(appsEntitlements).map(([appId, ent]: [string, AppEntitlement]) => {
                   const appInfo = availableApps.find(a => a.id === appId);
+                  // Catalogo dell'app più gli eventuali moduli già in licenza che non ci sono
+                  // (es. "Aggiorna" di una licenza vecchia): così non si perdono in silenzio
+                  const catalogCodes = appCatalogModules(appId);
+                  const moduleCodes = Array.from(new Set([...catalogCodes, ...ent.modules]));
+                  const allChecked = moduleCodes.length > 0 && moduleCodes.every((m) => ent.modules.includes(m));
                   return (
                     <Grid item xs={12} key={appId}>
-                      <Accordion defaultExpanded>
+                      <Accordion disableGutters>
                         <AccordionSummary expandIcon={<ExpandMoreIcon />}>
                           <Box sx={{ display: 'flex', alignItems: 'center', width: '100%', justifyContent: 'space-between' }}>
                             <Box>
                               <Typography variant="subtitle2">{appInfo?.name || appId}</Typography>
                               <Typography variant="caption" color="text.secondary">{appInfo?.description}</Typography>
                             </Box>
-                            <IconButton
+                            <Chip
                               size="small"
-                              onClick={(e) => { e.stopPropagation(); removeAppEntitlement(appId); }}
                               sx={{ mr: 1 }}
-                            >
-                              <DeleteIcon fontSize="small" />
-                            </IconButton>
+                              color={ent.modules.length === 0 ? 'warning' : 'default'}
+                              label={t('licenses.create.modulesCount', { selected: ent.modules.length, total: moduleCodes.length })}
+                            />
                           </Box>
                         </AccordionSummary>
                         <AccordionDetails>
@@ -1493,7 +1565,14 @@ const LicensesPage: React.FC = () => {
                               />
                             </Grid>
                             <Grid item xs={12}>
-                              <Typography variant="caption" fontWeight={600}>{t('licenses.create.userLimitsPerRole')}</Typography>
+                              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                <Typography variant="caption" fontWeight={600}>{t('licenses.create.userLimitsPerRole')}</Typography>
+                                {Object.keys(appsEntitlements).length > 1 && (
+                                  <Button size="small" onClick={() => applyLimitsToAllApps(appId)}>
+                                    {t('licenses.create.applyLimitsToAll')}
+                                  </Button>
+                                )}
+                              </Box>
                             </Grid>
                             <Grid item xs={4}>
                               <TextField
@@ -1542,25 +1621,43 @@ const LicensesPage: React.FC = () => {
                                 inputProps={{ min: 1 }}
                               />
                             </Grid>
-                            <Grid item xs={6}>
-                              <FormControl fullWidth size="small">
-                                <InputLabel>{t('licenses.create.appModules')}</InputLabel>
-                                <Select
-                                  multiple
-                                  label={t('licenses.create.appModules')}
-                                  value={ent.modules}
-                                  onChange={(e) => updateAppEntitlement(appId, 'modules', e.target.value as string[])}
-                                  renderValue={(selected) => (selected as string[]).join(', ')}
-                                >
-                                  {/* Solo i moduli di questa app (prima comparivano quelli di tutte le app) */}
-                                  {(availableApps.find((a) => a.id === appId)?.modules.length
-                                    ? availableApps.find((a) => a.id === appId)!.modules
-                                    : modulesOptions
-                                  ).map((mod) => (
-                                    <MenuItem key={mod} value={mod}>{renderModuleOption(mod, appId)}</MenuItem>
+                            <Grid item xs={12}>
+                              <Typography variant="caption" fontWeight={600}>{t('licenses.create.appModules')}</Typography>
+                              {moduleCodes.length === 0 ? (
+                                <Alert severity="warning" sx={{ mt: 0.5 }}>{t('licenses.create.noModuleCatalog')}</Alert>
+                              ) : (
+                                <Paper variant="outlined" sx={{ px: 2, py: 1, mt: 0.5 }}>
+                                  <FormControlLabel
+                                    control={
+                                      <Checkbox
+                                        size="small"
+                                        checked={allChecked}
+                                        indeterminate={ent.modules.length > 0 && !allChecked}
+                                        onChange={(e) => setAllAppModules(appId, moduleCodes, e.target.checked)}
+                                      />
+                                    }
+                                    label={<strong>{t('licenses.create.selectAllModules')}</strong>}
+                                  />
+                                  <Divider sx={{ my: 0.5 }} />
+                                  {/* Solo i moduli di questa app: app diverse hanno codici uguali */}
+                                  {moduleCodes.map((code) => (
+                                    <Box key={code}>
+                                      <FormControlLabel
+                                        sx={{ alignItems: 'flex-start', py: 0.25 }}
+                                        control={
+                                          <Checkbox
+                                            size="small"
+                                            sx={{ pt: 0.25 }}
+                                            checked={ent.modules.includes(code)}
+                                            onChange={(e) => toggleAppModule(appId, code, e.target.checked)}
+                                          />
+                                        }
+                                        label={renderModuleOption(code, appId)}
+                                      />
+                                    </Box>
                                   ))}
-                                </Select>
-                              </FormControl>
+                                </Paper>
+                              )}
                             </Grid>
                           </Grid>
                         </AccordionDetails>
