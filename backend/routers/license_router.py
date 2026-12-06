@@ -93,6 +93,33 @@ async def issue_license(
         )
 
 
+# ==================== POST /{license_id}/replace ====================
+@router.post("/{license_id}/replace", response_model=IssueLicenseResponse)
+async def replace_license(
+    license_id: str,
+    request: IssueLicenseRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: TokenPayload = Depends(require_admin)
+):
+    """
+    Aggiorna una licenza (Admin only): emette una nuova licenza, con un nuovo ID, con i dati
+    inviati, e segna quella indicata come sostituita (superseded). Il nuovo file firmato va
+    caricato sul Portal al posto del vecchio.
+    """
+    service = LicenseService(db)
+    try:
+        license = await service.replace_license(license_id, request, issued_by=current_user.email)
+    except LookupError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    return IssueLicenseResponse(
+        success=True,
+        license=service.license_to_response(license),
+        message=f"License {license.license_id} issued, replacing {license_id}"
+    )
+
+
 # ==================== POST /validate ====================
 @router.post("/validate", response_model=ValidateResponse)
 async def validate_license(

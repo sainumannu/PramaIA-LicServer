@@ -18,6 +18,7 @@ class LicenseStatusEnum(str, Enum):
     REVOKED = "revoked"
     DEACTIVATED = "deactivated"
     SUSPENDED = "suspended"
+    SUPERSEDED = "superseded"
 
 
 # ============== Nested schemas for license structure ==============
@@ -33,6 +34,8 @@ class Entitlements(BaseModel):
     max_users: int = Field(default=1, ge=1)
     max_instances: int = Field(default=1, ge=1)
     max_version: Optional[str] = None
+    # Utenti collegati nello stesso momento; None = nessun limite (oggi lo applica solo SysAdmin2)
+    max_concurrent_users: Optional[int] = Field(default=None, ge=1)
 
 
 # ============== Extended Multi-App Entitlements ==============
@@ -124,6 +127,13 @@ class LicenseResponse(BaseModel):
     # Extended entitlements (multi-app)
     apps_entitlements: Optional[Dict[str, AppEntitlement]] = None
     global_limits: Optional[GlobalLimits] = None
+
+    # Storico: revoca e sostituzione
+    revoked_at: Optional[datetime] = None
+    revoked_by: Optional[str] = None
+    revocation_reason: Optional[str] = None
+    replaces_license_id: Optional[str] = None
+    replaced_by_license_id: Optional[str] = None
 
     class Config:
         from_attributes = True

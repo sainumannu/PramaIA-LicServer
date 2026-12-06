@@ -35,7 +35,25 @@ async def _migrate_activation_requests(conn) -> None:
             await conn.exec_driver_sql(f"ALTER TABLE activation_requests ADD COLUMN {name} {coltype}")
 
 
+# Colonne aggiunte a licenses per "Aggiorna licenza" (stesso discorso di sopra).
+_LICENSES_NEW_COLUMNS = {
+    "replaces_license_id": "VARCHAR(50)",
+    "replaced_by_license_id": "VARCHAR(50)",
+    "max_concurrent_users": "INTEGER",
+}
+
+
+async def _migrate_licenses(conn) -> None:
+    result = await conn.exec_driver_sql("PRAGMA table_info(licenses)")
+    existing_columns = {row[1] for row in result.fetchall()}
+    for name, coltype in _LICENSES_NEW_COLUMNS.items():
+        if name not in existing_columns:
+            logger.info(f"Migrazione DB: aggiungo colonna licenses.{name}")
+            await conn.exec_driver_sql(f"ALTER TABLE licenses ADD COLUMN {name} {coltype}")
+
+
 async def init_database() -> None:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         await _migrate_activation_requests(conn)
+        await _migrate_licenses(conn)

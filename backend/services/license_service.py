@@ -147,9 +147,14 @@ class LicenseService:
         self,
         request: IssueLicenseRequest,
         issued_by: str,
-        tenant_id: Optional[str] = None
+        tenant_id: Optional[str] = None,
+        replaces: Optional[License] = None,
     ) -> License:
-        """Issue a new license, either from activation request or direct."""
+        """Issue a new license, either from activation request or direct.
+
+        Con `replaces` la nuova licenza sostituisce quella indicata, nello stesso commit:
+        la vecchia passa a SUPERSEDED e le due restano collegate.
+        """
         
         # If from activation request, get the request data
         activation = None
@@ -168,6 +173,7 @@ class LicenseService:
             max_users = request.entitlements.max_users if request.entitlements else (activation.requested_max_users or 1)
             max_instances = request.entitlements.max_instances if request.entitlements else (activation.requested_max_instances or 1)
             max_version = request.entitlements.max_version if request.entitlements else None
+            max_concurrent_users = request.entitlements.max_concurrent_users if request.entitlements else None
             fingerprint = request.environment.fingerprint if request.environment else activation.fingerprint
             deployment = request.environment.deployment_type if request.environment else (
                 DeploymentTypeEnum(activation.deployment_type.value) if activation.deployment_type else DeploymentTypeEnum.ON_PREM
@@ -181,6 +187,7 @@ class LicenseService:
             max_users = request.entitlements.max_users if request.entitlements else 1
             max_instances = request.entitlements.max_instances if request.entitlements else 1
             max_version = request.entitlements.max_version if request.entitlements else None
+            max_concurrent_users = request.entitlements.max_concurrent_users if request.entitlements else None
             fingerprint = request.environment.fingerprint if request.environment else None
             deployment = request.environment.deployment_type if request.environment else DeploymentTypeEnum.ON_PREM
         
@@ -214,6 +221,7 @@ class LicenseService:
             max_users=max_users,
             max_instances=max_instances,
             max_version=max_version,
+            max_concurrent_users=max_concurrent_users,
             fingerprint=fingerprint,
             deployment_type=DeploymentType(deployment.value),
             issued_at=date.today(),
@@ -227,6 +235,13 @@ class LicenseService:
         )
         
         self.db.add(license)
+
+        if replaces is not None:
+            now = datetime.utcnow()
+            license.replaces_license_id = replaces.license_id
+            replaces.status = LicenseStatus.SUPERSEDED
+            replaces.replaced_by_license_id = license_id
+            replaces.updated_at = now
         
         # Update activation request if applicable
         if activation:
@@ -320,6 +335,14 @@ class LicenseService:
                 message="License has been deactivated"
             )
         
+        if license.status == LicenseStatus.SUPERSEDED:
+            return ValidateResponse(
+                valid=False,
+                license_id=license.license_id,
+                status=LicenseStatusEnum.SUPERSEDED,
+                message=f"License has been replaced by {license.replaced_by_license_id}"
+            )
+
         if license.status == LicenseStatus.SUSPENDED:
             return ValidateResponse(
                 valid=False,
@@ -436,12 +459,13 @@ class LicenseService:
             # Check total users across all roles if user_counts_by_role provided
             if request.user_counts_by_role:
                 total_users = sum(request.user_counts_by_role.values())
-                if global_limits_response.total_users != -1 and total_users > global_limits_response.total_users:
+                max_total = global_limits_response.max_total_users
+                if max_total is not None and total_users > max_total:
                     return ValidateResponse(
                         valid=False,
                         license_id=license.license_id,
                         status=LicenseStatusEnum(license.status.value),
-                        message=f"Total user count ({total_users}) exceeds global limit ({global_limits_response.total_users})",
+                        message=f"Total user count ({total_users}) exceeds global limit ({max_total})",
                         global_limits=global_limits_response
                     )
         
@@ -594,6 +618,28 @@ class LicenseService:
         await self.db.refresh(license)
         return license
     
+    # ==================== Replace License ====================
+
+    # Stati da cui si può aggiornare una licenza: quelle revocate, disattivate o già
+    # sostituite non si aggiornano (si emette una licenza nuova da zero).
+    REPLACEABLE_STATUSES = (LicenseStatus.ACTIVE, LicenseStatus.EXPIRED, LicenseStatus.SUSPENDED)
+
+    async def replace_license(
+        self,
+        old_license_id: str,
+        request: IssueLicenseRequest,
+        issued_by: str,
+    ) -> License:
+        """Emette una nuova licenza (nuovo ID) che sostituisce quella indicata."""
+        old = await self.get_license(old_license_id)
+        if not old:
+            raise LookupError(f"License {old_license_id} not found")
+        if old.status not in self.REPLACEABLE_STATUSES:
+            raise ValueError(f"La licenza {old_license_id} è {old.status.value}: non si può aggiornare")
+        if request.activation_request_id or request.license_id:
+            raise ValueError("L'aggiornamento genera sempre un nuovo ID e non usa richieste di attivazione")
+        return await self.issue_license(request, issued_by=issued_by, tenant_id=old.tenant_id, replaces=old)
+
     # ==================== Revoke License ====================
     
     async def revoke_license(
@@ -609,6 +655,8 @@ class LicenseService:
         
         if license.status == LicenseStatus.REVOKED:
             raise ValueError("License is already revoked")
+        if license.status == LicenseStatus.SUPERSEDED:
+            raise ValueError(f"License has been replaced by {license.replaced_by_license_id}: revoke that one instead")
         
         license.status = LicenseStatus.REVOKED
         license.revoked_at = datetime.utcnow()
@@ -646,7 +694,8 @@ class LicenseService:
                 modules=license.modules or [],
                 max_users=license.max_users,
                 max_instances=license.max_instances,
-                max_version=license.max_version
+                max_version=license.max_version,
+                max_concurrent_users=license.max_concurrent_users,
             ),
             environment=EnvironmentInfo(
                 fingerprint=license.fingerprint,
@@ -660,5 +709,10 @@ class LicenseService:
             status=LicenseStatusEnum(license.status.value) if license.status else LicenseStatusEnum.PENDING,
             tenant_id=license.tenant_id,
             apps_entitlements=apps_entitlements_response,
-            global_limits=global_limits_response
+            global_limits=global_limits_response,
+            revoked_at=license.revoked_at,
+            revoked_by=license.revoked_by,
+            revocation_reason=license.revocation_reason,
+            replaces_license_id=license.replaces_license_id,
+            replaced_by_license_id=license.replaced_by_license_id,
         )

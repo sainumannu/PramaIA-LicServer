@@ -11,6 +11,7 @@ from backend.db.database import get_db
 from backend.auth.portal_jwt import get_current_user, require_admin, TokenPayload
 from backend.services.license_service import LicenseService
 from backend.services.license_signing import get_signing_service
+from backend.models.license import LicenseStatus
 
 
 router = APIRouter(prefix="/api/license-files", tags=["License Files"])
@@ -45,6 +46,17 @@ class PublicKeyResponse(BaseModel):
     algorithm: str = "RSA-SHA256"
 
 
+def _ensure_distributable(license) -> None:
+    """Il file firmato di una licenza revocata o sostituita non si scarica più: ricaricato
+    sul Portal tornerebbe valido, perché le app controllano solo la firma."""
+    if license.status == LicenseStatus.REVOKED:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail=f"La licenza {license.license_id} è revocata: il file non si scarica più")
+    if license.status == LicenseStatus.SUPERSEDED:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail=f"La licenza {license.license_id} è stata sostituita da {license.replaced_by_license_id}: scarica quella")
+
+
 @router.get("/{license_id}/generate", response_model=SignedLicenseResponse)
 async def generate_signed_license(
     license_id: str,
@@ -74,6 +86,7 @@ async def generate_signed_license(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied to this license"
         )
+    _ensure_distributable(license)
     
     # Convert license to dict for signing
     license_data = license.to_dict()
@@ -119,6 +132,7 @@ async def download_signed_license(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied to this license"
         )
+    _ensure_distributable(license)
     
     # Convert and sign
     license_data = license.to_dict()

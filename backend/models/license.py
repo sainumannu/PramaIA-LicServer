@@ -21,6 +21,7 @@ class LicenseStatus(str, enum.Enum):
     REVOKED = "revoked"           # License manually revoked
     DEACTIVATED = "deactivated"   # License deactivated by customer
     SUSPENDED = "suspended"       # Temporarily suspended
+    SUPERSEDED = "superseded"     # Replaced by a newer license ("Aggiorna licenza")
 
 
 class License(Base):
@@ -39,6 +40,9 @@ class License(Base):
     max_users = Column(Integer, nullable=False, default=1)
     max_instances = Column(Integer, nullable=False, default=1)
     max_version = Column(String(20), nullable=True)  # e.g., "2.x"
+    # Utenti contemporanei (entitlements.max_concurrent_users): None = nessun limite.
+    # Oggi lo applica solo SysAdmin2; nel file firmato compare solo se impostato.
+    max_concurrent_users = Column(Integer, nullable=True)
     
     # Extended entitlements (multi-app with per-role limits)
     # Structure: {"app_id": {"enabled": true, "modules": [...], "users": {"admin": 5, "standard": 45}}}
@@ -74,6 +78,11 @@ class License(Base):
     # Deactivation info
     deactivated_at = Column(DateTime, nullable=True)
     deactivated_by = Column(String(255), nullable=True)
+
+    # Sostituzione ("Aggiorna licenza"): la nuova licenza punta alla vecchia e viceversa.
+    # Non entrano nel file firmato: servono allo storico in LicServer.
+    replaces_license_id = Column(String(50), nullable=True, index=True)
+    replaced_by_license_id = Column(String(50), nullable=True)
     
     def to_dict(self) -> dict:
         """Convert license to dictionary format matching the expected JSON structure."""
@@ -102,6 +111,9 @@ class License(Base):
             "tenant_id": self.tenant_id
         }
         
+        if self.max_concurrent_users is not None:
+            result["entitlements"]["max_concurrent_users"] = self.max_concurrent_users
+
         # Include extended entitlements if present
         if self.apps_entitlements:
             result["apps_entitlements"] = self.apps_entitlements
