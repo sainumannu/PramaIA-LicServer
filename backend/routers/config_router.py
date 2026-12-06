@@ -17,6 +17,8 @@ class AppInfo(BaseModel):
     name: str
     description: Optional[str] = None
     modules: List[str] = []
+    # Nome/descrizione dei moduli dal catalogo dell'app (vuoto se letto dalla cache locale)
+    modules_catalog: List[dict] = []
 
 
 class AppsResponse(BaseModel):
@@ -50,7 +52,8 @@ async def get_available_apps(
                 id=app.id,
                 name=app.name,
                 description=app.description,
-                modules=app.modules
+                modules=app.modules,
+                modules_catalog=app.modules_catalog,
             )
             for app in apps
         ],

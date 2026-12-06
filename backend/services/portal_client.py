@@ -4,6 +4,7 @@ Portal Client — client per comunicare con PramaIA Portal API.
 Permette di recuperare le app registrate, utenti autorizzati, ecc.
 Le app vengono salvate localmente nel database per garantire disponibilità offline.
 """
+import asyncio
 import os
 import httpx
 import logging
@@ -29,7 +30,15 @@ class PortalApp(BaseModel):
     category: Optional[str] = None
     is_active: bool = True
     modules: List[str] = []
+    # Indirizzo raggiungibile dal server (internal_url del Portal, altrimenti url): serve a
+    # leggere il catalogo moduli dell'app. Non salvato in cache.
+    base_url: Optional[str] = None
+    # Voci del catalogo (code, name, description, ...) lette da GET /api/license/modules.
+    modules_catalog: List[dict] = []
 
+
+# Catalogo moduli pubblico di ogni app (LICENZE_MODULI_STANDARD.md §2.1, lo stesso letto dal Portal).
+MODULES_CATALOG_PATH = "/api/license/modules"
 
 class PortalClient:
     """
@@ -76,19 +85,41 @@ class PortalClient:
                         icon=app.get("icon", ""),
                         category=app.get("category", ""),
                         is_active=app.get("is_active", True),
-                        modules=app.get("modules") or []
+                        modules=app.get("modules") or [],
+                        base_url=app.get("internal_url") or app.get("url") or app.get("app_url") or None,
                     )
                     if portal_app.id and portal_app.name:
                         apps.append(portal_app)
                 except Exception as e:
                     logger.warning(f"Failed to parse app: {app}, error: {e}")
-            
+
+            # Il Portal non manda i moduli in /api/apps/: li legge dal catalogo di ogni app.
+            await asyncio.gather(*(self._fill_modules_from_catalog(a) for a in apps if not a.modules))
+
             logger.info(f"Fetched {len(apps)} apps from Portal")
             return apps
-            
+
         except Exception as e:
             logger.warning(f"Failed to fetch apps from Portal: {e}")
             return None
+
+    async def _fill_modules_from_catalog(self, app: PortalApp) -> None:
+        """Riempie app.modules dal catalogo pubblico dell'app; se l'app non lo espone, li lascia vuoti."""
+        if not app.base_url:
+            return
+        url = f"{app.base_url.rstrip('/')}{MODULES_CATALOG_PATH}"
+        try:
+            response = await self._client.get(url, timeout=5.0)
+            if response.status_code != 200:
+                logger.info(f"Catalogo moduli non disponibile per {app.id}: HTTP {response.status_code}")
+                return
+            entries = response.json().get("modules") or []
+        except Exception as e:
+            logger.info(f"Catalogo moduli non letto per {app.id}: {e}")
+            return
+        catalog = [e for e in entries if isinstance(e, dict) and e.get("code")]
+        app.modules_catalog = catalog
+        app.modules = [e["code"] for e in catalog]
 
     async def _save_apps_to_db(self, db: AsyncSession, apps: List[PortalApp]) -> None:
         """Salva le app nel database locale."""
