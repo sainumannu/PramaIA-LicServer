@@ -30,6 +30,9 @@ PORTAL_URL = os.getenv("PORTAL_URL", "http://localhost:3080")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info(f"{APP_NAME} starting...")
+    from backend.auth.portal_jwt import STANDALONE_MODE
+    if STANDALONE_MODE:
+        logger.warning("STANDALONE_MODE attivo: le richieste senza token sono trattate come admin. Solo per uso locale.")
     await init_database()
     logger.info(f"{APP_NAME} ready")
     yield

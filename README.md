@@ -16,6 +16,8 @@ Copy-Item .env.template .env
 
 **IMPORTANTE**: Imposta `PRAMAIA_JWT_SECRET` nel file `.env` — deve corrispondere allo stesso valore usato dal Portal.
 
+**Login**: di default (`STANDALONE_MODE=false`, o variabile assente) ogni chiamata richiede un token del Portal. Per lavorare in locale senza Portal imposta `STANDALONE_MODE=true`: chi chiama senza token diventa admin, quindi non usarlo su un server raggiungibile in rete.
+
 ### 2. Installazione dipendenze
 
 **Backend**:

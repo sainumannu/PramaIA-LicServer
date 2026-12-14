@@ -17,7 +17,6 @@ from sqlalchemy import select, delete
 logger = logging.getLogger("pramaia-licserver.portal")
 
 PORTAL_API_URL = os.getenv("PORTAL_API_URL", "http://localhost:8080")
-STANDALONE_MODE = os.getenv("STANDALONE_MODE", "true").lower() in ("true", "1", "yes")
 
 
 class PortalApp(BaseModel):

@@ -7,8 +7,16 @@ security = HTTPBearer(auto_error=False)
 
 from backend.auth.portal_token_verifier import PORTAL_ISSUER, PortalTokenError, verify_portal_token  # noqa: F401
 
-# Modalità standalone: se True, permette accesso senza autenticazione Portal
-STANDALONE_MODE = os.getenv("STANDALONE_MODE", "true").lower() in ("true", "1", "yes")
+def standalone_mode_from_env() -> bool:
+    """Modalità standalone: chi chiama senza token è trattato come admin.
+
+    Spenta se STANDALONE_MODE manca: un .env senza la variabile non deve aprire l'API a chiunque
+    raggiunga la porta. Va accesa esplicitamente (STANDALONE_MODE=true), e solo per uso locale.
+    """
+    return (os.getenv("STANDALONE_MODE") or "").strip().lower() in ("true", "1", "yes")
+
+
+STANDALONE_MODE = standalone_mode_from_env()
 
 
 class TokenPayload:
