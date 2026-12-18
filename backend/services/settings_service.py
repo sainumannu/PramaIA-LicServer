@@ -38,12 +38,19 @@ class SettingsService:
         result = await self.db.execute(query.order_by(AppTeamMember.added_at.desc()))
         return list(result.scalars().all())
 
-    async def get_team_member_by_user_id(self, user_id: str) -> Optional[AppTeamMember]:
-        """Recupera un membro del team per user_id."""
+    async def get_team_member_by_user_id(self, user_id: str, tenant_id: Optional[str]) -> Optional[AppTeamMember]:
+        """Recupera un membro del team del tenant indicato per user_id."""
         result = await self.db.execute(
-            select(AppTeamMember).where(AppTeamMember.user_id == user_id)
+            select(AppTeamMember).where(
+                AppTeamMember.user_id == user_id,
+                AppTeamMember.tenant_id == tenant_id,
+            )
         )
         return result.scalar_one_or_none()
+
+    async def get_team_member(self, member_id: int) -> Optional[AppTeamMember]:
+        """Recupera un membro del team per id."""
+        return await self.db.get(AppTeamMember, member_id)
 
     async def add_team_member(
         self,
@@ -54,9 +61,9 @@ class SettingsService:
         tenant_id: Optional[str] = None,
         added_by: Optional[str] = None,
     ) -> AppTeamMember:
-        """Aggiunge un utente al team dell'applicazione."""
-        # Verifica se esiste già
-        existing = await self.get_team_member_by_user_id(user_id)
+        """Aggiunge un utente al team del tenant; il suo ruolo negli altri tenant non cambia."""
+        # Verifica se esiste già in questo tenant
+        existing = await self.get_team_member_by_user_id(user_id, tenant_id)
         if existing:
             # Riattiva se disattivato
             existing.is_active = True

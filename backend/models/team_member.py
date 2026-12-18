@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import String, DateTime, Boolean, Integer, func
+from sqlalchemy import String, DateTime, Boolean, Integer, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 from backend.db.database import Base
 
@@ -9,11 +9,15 @@ class AppTeamMember(Base):
     Membri del team dell'applicazione con ruoli specifici.
     Questi sono utenti (già autorizzati nel Portal) a cui vengono
     assegnati ruoli interni all'applicazione.
+
+    Un utente può stare nel team di più tenant, con un ruolo diverso in ciascuno:
+    una riga per coppia utente/tenant.
     """
     __tablename__ = "app_team_members"
+    __table_args__ = (UniqueConstraint("user_id", "tenant_id", name="uq_team_member_user_tenant"),)
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    user_id: Mapped[str] = mapped_column(String(36), nullable=False, unique=True)  # UUID dal Portal
+    user_id: Mapped[str] = mapped_column(String(36), nullable=False)  # UUID dal Portal
     email: Mapped[str] = mapped_column(String(255), nullable=False)
     display_name: Mapped[str] = mapped_column(String(255), nullable=True)
     app_role: Mapped[str] = mapped_column(String(50), nullable=False, default="user")  # user, operator, admin

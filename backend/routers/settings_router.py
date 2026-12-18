@@ -169,10 +169,12 @@ async def remove_team_member(
     user: TokenPayload = Depends(require_settings_access),
     db: AsyncSession = Depends(get_db),
 ):
-    """Rimuove un utente dal team dell'applicazione."""
+    """Rimuove un utente dal team dell'applicazione (del proprio tenant, salvo Global Admin)."""
     svc = SettingsService(db)
-    removed = await svc.remove_team_member(member_id)
-    if not removed:
+    member = await svc.get_team_member(member_id)
+    # 404 anche per i membri di altri tenant: chi chiama non li vede nell'elenco
+    allowed = member is not None and (user.is_admin or member.tenant_id == user.raw.get("tenant_id"))
+    if not allowed or not await svc.remove_team_member(member_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Membro del team non trovato"
