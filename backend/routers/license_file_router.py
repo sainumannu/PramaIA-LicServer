@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from typing import Optional
 
 from backend.db.database import get_db
+from backend.auth.license_access import ensure_license_access
 from backend.auth.portal_jwt import get_current_user, require_admin, TokenPayload
 from backend.services.license_service import LicenseService
 from backend.services.license_signing import get_signing_service
@@ -79,13 +80,7 @@ async def generate_signed_license(
             detail=f"License {license_id} not found"
         )
     
-    # Check tenant access (unless admin)
-    tenant_id = current_user.raw.get("tenant_id")
-    if not current_user.is_admin and license.tenant_id != tenant_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access denied to this license"
-        )
+    ensure_license_access(license, current_user)
     _ensure_distributable(license)
     
     # Convert license to dict for signing
@@ -125,13 +120,7 @@ async def download_signed_license(
             detail=f"License {license_id} not found"
         )
     
-    # Check tenant access (unless admin)
-    tenant_id = current_user.raw.get("tenant_id")
-    if not current_user.is_admin and license.tenant_id != tenant_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access denied to this license"
-        )
+    ensure_license_access(license, current_user)
     _ensure_distributable(license)
     
     # Convert and sign

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.db.database import get_db
+from backend.auth.license_access import ensure_license_access
 from backend.auth.portal_jwt import get_current_user, require_admin, optional_user, TokenPayload
 from backend.services.license_service import LicenseService
 from backend.schemas.license_schemas import (
@@ -225,6 +226,11 @@ async def deactivate_license(
     """
     service = LicenseService(db)
     
+    # Se la licenza non esiste risponde deactivate_license (400)
+    existing = await service.get_license(request.license_id)
+    if existing:
+        ensure_license_access(existing, current_user)
+    
     try:
         license = await service.deactivate_license(request, deactivated_by=current_user.email)
         return DeactivateResponse(
@@ -266,6 +272,7 @@ async def get_license(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"License {license_id} not found"
         )
+    ensure_license_access(license, current_user)
     
     return service.license_to_response(license)
 
