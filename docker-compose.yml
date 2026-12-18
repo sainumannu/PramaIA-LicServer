@@ -4,6 +4,11 @@ services:
     ports:
       - "8030:8030"
     env_file: .env
+    environment:
+      # Database e chiavi di firma nel volume: fuori da /app/data si perdono ricreando il container.
+      # Questi valori prevalgono su quelli di .env, che valgono per l'avvio senza Docker.
+      - DATABASE_URL=sqlite:///./data/pramaia-licserver.db
+      - KEYS_DIR=./data/keys
     volumes:
       - ./data:/app/data
     restart: unless-stopped

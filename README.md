@@ -226,6 +226,19 @@ docker-compose up --build
 - Backend: http://localhost:8030
 - Frontend: http://localhost:3030
 
+Database e chiavi di firma stanno in `./data` sull'host (`data/pramaia-licserver.db`, `data/keys/`): **includila nei backup**. Senza la chiave privata le licenze emesse in seguito hanno una firma diversa e i client con la vecchia chiave pubblica le rifiutano.
+
+**Se aggiorni un'installazione Docker precedente**, database e chiavi sono ancora dentro il container e ricrearlo li cancella. Copiali fuori *prima* di `docker-compose up --build` o `down`:
+
+```powershell
+docker-compose stop backend
+New-Item -ItemType Directory -Force data
+docker-compose cp backend:/app/pramaia-licserver.db ./data/pramaia-licserver.db
+docker-compose cp backend:/app/keys ./data/keys
+```
+
+Controlla che `data/keys` contenga i due file `.pem`, poi ricrea il container. I percorsi sono quelli predefiniti: se nel tuo `.env` `DATABASE_URL` o `KEYS_DIR` sono diversi, usa i tuoi.
+
 ---
 
 ## 📚 Risorse
