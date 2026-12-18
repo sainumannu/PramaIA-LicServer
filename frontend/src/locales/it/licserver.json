@@ -54,6 +54,14 @@
     }
   },
   "licenses": {
+    "excludedApps": {
+      "title_one": "{{count}} app senza moduli: esclusa dalla licenza?",
+      "title_other": "{{count}} app senza moduli: escluse dalla licenza?",
+      "intro": "Non hai scelto nessun modulo per:",
+      "consequence": "Queste app riceveranno una lista vuota di moduli: con questa licenza resteranno bloccate. Se il cliente le usa, torna indietro e aggiungi i loro moduli.",
+      "cancel": "Torna ai moduli",
+      "confirm": "Escludi ed emetti"
+    },
     "pageTitle": "Gestione Licenze",
     "createdSuccess": "Licenza creata con successo",
     "downloadedSuccess": "File licenza {{id}} scaricato",
@@ -177,6 +185,7 @@
       "resultingModules_one": "Moduli abilitati: {{count}}",
       "resultingModules_other": "Moduli abilitati: {{count}}",
       "extraModules": "Aggiuntivi (dalla richiesta)",
+      "unknownModules": "Questi moduli non esistono nel catalogo di nessuna app: {{codes}}. La licenza non verrà emessa: aggiorna l'elenco delle app dal Portal o toglili.",
       "maxConcurrent": "Utenti contemporanei",
       "maxConcurrentHelper": "Vuoto = nessun limite",
       "maxVersion": "Versione massima",
@@ -581,7 +590,7 @@
           "Un modulo è una funzione vendibile di un'app (per esempio i report di HelpDesk).",
           "Un ruolo è un gruppo di moduli preparato una volta nella pagina Ruoli. Puoi sceglierne più d'uno: la licenza abilita la somma dei loro moduli.",
           "«Tutti i moduli» (*) abilita ogni funzione di ogni app, anche quelle aggiunte in futuro.",
-          "Le app ignorano i moduli che non conoscono, senza errori."
+          "Ogni app riceve solo i moduli del suo catalogo: un modulo di HelpDesk non compare nelle altre app. Un codice che non esiste in nessuna app blocca l'emissione."
         ]
       },
       "users": {
@@ -669,14 +678,14 @@
           ],
           [
             "Moduli sconosciuti",
-            "Se un'app non conosce un codice lo ignora, senza errori."
+            "Un codice che non esiste nel catalogo di nessuna app non si può mettere in licenza: LicServer lo segnala e non emette la licenza."
           ],
           [
             "Funzioni sempre disponibili",
             "Le funzioni minime (per esempio la configurazione e il rinnovo della licenza) non si vendono e restano sempre attive."
           ]
         ],
-        "note": "Limite attuale: nel file i moduli sono un elenco unico, senza l'app. Se due app usano lo stesso codice (per esempio reports), abilitarlo per una lo abilita anche per l'altra. Le procedure guidate te lo segnalano.",
+        "note": "Nel file firmato i moduli sono divisi per app: ognuno va solo alle app che lo hanno nel catalogo. Se due app usano lo stesso codice (per esempio reports), abilitarlo lo abilita in entrambe. Le procedure guidate te lo segnalano.",
         "action": "Vai ai ruoli"
       },
       "dates": {

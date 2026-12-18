@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update, and_
 from sqlalchemy.orm import selectinload
 
+from backend.models.cached_app import CachedApp
 from backend.models.license import (
     License, LicenseHeartbeat, ActivationRequest,
     LicenseStatus, DeploymentType
@@ -30,6 +31,40 @@ def generate_license_id() -> str:
 def generate_request_id() -> str:
     """Generate a unique activation request ID."""
     return f"REQ-{uuid.uuid4().hex[:8].upper()}"
+
+
+ALL_MODULES = "*"
+
+
+def distribute_modules(modules: List[str], catalogs: dict[str, set]) -> Tuple[dict, List[str]]:
+    """Divide i moduli di una licenza non multi-app tra le app nel cui catalogo esistono.
+
+    Un codice presente in più app va a ciascuna. Ritorna ({app_id: [codici]}, codici che non
+    esistono in nessuna app); le app senza moduli scelti non compaiono.
+    """
+    by_app = {
+        app_id: sorted(set(modules) & codes)
+        for app_id, codes in sorted(catalogs.items())
+    }
+    known = set().union(*catalogs.values()) if catalogs else set()
+    unknown = sorted(set(modules) - known)
+    return {app_id: codes for app_id, codes in by_app.items() if codes}, unknown
+
+
+def module_allowed(license: License, module: str, app_id: Optional[str] = None) -> bool:
+    """True se la licenza abilita il modulo (per l'app indicata, se la licenza è divisa per app)."""
+    flat = license.modules or []
+    if ALL_MODULES in flat:
+        return True
+    if app_id:
+        if license.apps_entitlements and app_id in license.apps_entitlements:
+            app_modules = license.apps_entitlements[app_id].get("modules") or []
+            return ALL_MODULES in app_modules or module in app_modules
+        if license.modules_by_app:
+            return module in license.modules_by_app.get(app_id, [])
+    if license.apps_entitlements and not flat:
+        return any(module in (ent.get("modules") or []) for ent in license.apps_entitlements.values())
+    return module in flat
 
 
 class LicenseService:
@@ -212,7 +247,16 @@ class LicenseService:
             }
         if request.global_limits:
             global_limits_dict = request.global_limits.model_dump()
-        
+
+        modules_by_app = None
+        if not apps_entitlements_dict and modules and ALL_MODULES not in modules:
+            modules_by_app, unknown = distribute_modules(modules, await self._module_catalogs(activation))
+            if unknown:
+                raise ValueError(
+                    "Moduli che non esistono in nessuna app: " + ", ".join(unknown)
+                    + ". Aggiorna l'elenco delle app dal Portal o toglili dalla licenza."
+                )
+
         license = License(
             license_id=license_id,
             customer_name=customer_name,
@@ -231,7 +275,8 @@ class LicenseService:
             tenant_id=tenant_id,
             created_by=issued_by,
             apps_entitlements=apps_entitlements_dict,
-            global_limits=global_limits_dict
+            global_limits=global_limits_dict,
+            modules_by_app=modules_by_app,
         )
         
         self.db.add(license)
@@ -254,6 +299,24 @@ class LicenseService:
         await self.db.refresh(license)
         return license
     
+    async def _module_catalogs(self, activation: Optional[ActivationRequest]) -> dict[str, set]:
+        """Codici modulo di ogni app: dalla copia locale delle app del Portal, più il catalogo
+        che l'app ha dichiarato nella richiesta di attivazione, se la licenza nasce da una.
+
+        Ogni app ha anche il suo modulo generico (il codice uguale all'app_id, o l'umbrella_module
+        della richiesta), che abilita i moduli di base per le licenze emesse prima dei moduli.
+        """
+        result = await self.db.execute(select(CachedApp).where(CachedApp.is_active == True))  # noqa: E712
+        catalogs = {app.app_id: set(app.modules or []) | {app.app_id} for app in result.scalars().all()}
+        if activation and activation.app_id:
+            declared = {
+                e.get("code") for e in (activation.modules_catalog or [])
+                if isinstance(e, dict) and e.get("code")
+            }
+            declared |= {activation.app_id} | ({activation.umbrella_module} if activation.umbrella_module else set())
+            catalogs[activation.app_id] = catalogs.get(activation.app_id, set()) | declared
+        return catalogs
+
     # ==================== Get License ====================
     
     async def get_license(self, license_id: str) -> Optional[License]:
@@ -383,12 +446,13 @@ class LicenseService:
         
         # Check module access if specified
         if request.module:
-            if request.module not in (license.modules or []):
+            if not module_allowed(license, request.module, request.app_id):
+                where = f" for app '{request.app_id}'" if request.app_id else ""
                 return ValidateResponse(
                     valid=False,
                     license_id=license.license_id,
                     status=LicenseStatusEnum(license.status.value),
-                    message=f"Module '{request.module}' not included in license",
+                    message=f"Module '{request.module}' not included in license{where}",
                     modules=license.modules
                 )
         
@@ -710,6 +774,7 @@ class LicenseService:
             tenant_id=license.tenant_id,
             apps_entitlements=apps_entitlements_response,
             global_limits=global_limits_response,
+            modules_by_app=license.modules_by_app,
             revoked_at=license.revoked_at,
             revoked_by=license.revoked_by,
             revocation_reason=license.revocation_reason,

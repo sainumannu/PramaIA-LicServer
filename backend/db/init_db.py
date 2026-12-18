@@ -40,6 +40,7 @@ _LICENSES_NEW_COLUMNS = {
     "replaces_license_id": "VARCHAR(50)",
     "replaced_by_license_id": "VARCHAR(50)",
     "max_concurrent_users": "INTEGER",
+    "modules_by_app": "JSON",
 }
 
 

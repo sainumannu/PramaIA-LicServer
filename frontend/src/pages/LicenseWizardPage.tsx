@@ -24,7 +24,8 @@ import { PageHeader } from '../components/ui';
 import { FingerprintFromFile } from '../components/FingerprintFromFile';
 import { apiClient } from '../services/apiClient';
 import { authGuard } from '../services/authGuard';
-import { AppConfig, ModuleCatalogEntry, Role, fetchApps, groupRoleModules, pickLocalized, rolesApi } from '../services/modules';
+import { ExcludedAppsDialog } from '../components/ExcludedAppsDialog';
+import { AppConfig, ModuleCatalogEntry, Role, distributeModules, appsExcludedByModules, fetchApps, groupRoleModules, pickLocalized, rolesApi } from '../services/modules';
 
 export type WizardMode = 'new' | 'update';
 
@@ -149,6 +150,7 @@ const LicenseWizardPage: React.FC<{ mode: WizardMode }> = ({ mode }) => {
 
   const [showErrors, setShowErrors] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmExcludedOpen, setConfirmExcludedOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [issuedId, setIssuedId] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
@@ -194,6 +196,10 @@ const LicenseWizardPage: React.FC<{ mode: WizardMode }> = ({ mode }) => {
   const effectiveModules = form.allModules
     ? ['*']
     : Array.from(new Set([...Object.values(roleModulesByApp).flat(), ...form.extraModules])).sort();
+  // Come il backend divide i moduli: ognuno solo alle app che lo hanno nel catalogo
+  const moduleDistribution = distributeModules(effectiveModules, apps);
+  // App che riceverebbero una lista vuota di moduli: si conferma prima di firmare
+  const excludedApps = appsExcludedByModules(effectiveModules, apps);
   // Codici presenti in più app: con la licenza piatta valgono per tutte (vedi guida)
   const catalogIndex = useMemo(() => {
     const idx: Record<string, { app: AppConfig; entry?: ModuleCatalogEntry }[]> = {};
@@ -262,7 +268,13 @@ const LicenseWizardPage: React.FC<{ mode: WizardMode }> = ({ mode }) => {
   if (maintenance && form.expires_at && maintenance > form.expires_at) warnings.push(t('wizard.warnings.maintenanceAfterExpiry'));
   if (form.limitConcurrent && form.max_concurrent_users > form.max_users) warnings.push(t('wizard.warnings.concurrentAboveMax'));
   if (sharedCodes.length > 0) warnings.push(t('wizard.warnings.sharedCodes', { codes: sharedCodes.join(', ') }));
+  if (moduleDistribution.unknown.length > 0) warnings.push(t('licenses.create.unknownModules', { codes: moduleDistribution.unknown.join(', ') }));
   if (form.limitConcurrent) warnings.push(t('wizard.warnings.concurrentSupport'));
+
+  const requestIssue = () => {
+    if (excludedApps.length > 0) setConfirmExcludedOpen(true);
+    else issue();
+  };
 
   const issue = async () => {
     setSubmitting(true);
@@ -452,10 +464,10 @@ const LicenseWizardPage: React.FC<{ mode: WizardMode }> = ({ mode }) => {
           </Typography>
           {form.allModules ? (
             <Typography variant="body2">{t('wizard.modules.allResult')}</Typography>
-          ) : Object.keys(roleModulesByApp).length === 0 && form.extraModules.length === 0 ? (
+          ) : effectiveModules.length === 0 ? (
             <Typography variant="body2" color="text.secondary">{t('wizard.modules.empty')}</Typography>
           ) : (
-            Object.entries(roleModulesByApp).map(([appId, codes]) => (
+            Object.entries(moduleDistribution.byApp).map(([appId, codes]) => (
               <Box key={appId} sx={{ mb: 0.75 }}>
                 <Typography variant="caption" color="text.secondary">{appName(appId)}</Typography>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
@@ -582,8 +594,16 @@ const LicenseWizardPage: React.FC<{ mode: WizardMode }> = ({ mode }) => {
     ...(mode === 'update' && source ? [[t('wizard.summary.replaces'), source.license_id] as [string, React.ReactNode]] : []),
     [t('wizard.summary.customer'), `${form.customer_name} (${form.customer_vat})`],
     [t('wizard.summary.modules'), form.allModules ? t('wizard.modules.allResult') : (
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-        {effectiveModules.map((c) => <Chip key={c} size="small" label={moduleLabel(c)} />)}
+      <Box>
+        {Object.entries(moduleDistribution.byApp).map(([appId, codes]) => (
+          <Box key={appId} sx={{ mb: 0.5 }}>
+            <Typography variant="caption" color="text.secondary">{appName(appId)}</Typography>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+              {codes.map((c) => <Chip key={c} size="small" label={moduleLabel(c)} />)}
+            </Box>
+          </Box>
+        ))}
+        {moduleDistribution.unknown.map((c) => <Chip key={c} size="small" color="warning" label={c} sx={{ mr: 0.5 }} />)}
       </Box>
     )],
     [t('wizard.summary.maxUsers'), form.max_users],
@@ -686,7 +706,7 @@ const LicenseWizardPage: React.FC<{ mode: WizardMode }> = ({ mode }) => {
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 3 }}>
                   <Button disabled={step === 0 || submitting} onClick={back}>{t('wizard.back')}</Button>
                   {stepKey === 'summary' ? (
-                    <Button variant="contained" onClick={issue} disabled={submitting}
+                    <Button variant="contained" onClick={requestIssue} disabled={submitting}
                       startIcon={submitting ? <CircularProgress size={16} color="inherit" /> : undefined}>
                       {mode === 'update' ? t('wizard.issueUpdate') : t('wizard.issue')}
                     </Button>
@@ -699,6 +719,12 @@ const LicenseWizardPage: React.FC<{ mode: WizardMode }> = ({ mode }) => {
           </CardContent>
         </Card>
       )}
+      <ExcludedAppsDialog
+        open={confirmExcludedOpen}
+        apps={excludedApps}
+        onCancel={() => { setConfirmExcludedOpen(false); setStep(steps.indexOf('modules')); }}
+        onConfirm={() => { setConfirmExcludedOpen(false); issue(); }}
+      />
     </PramaLayout>
   );
 };

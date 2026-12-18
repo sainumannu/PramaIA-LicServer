@@ -54,6 +54,14 @@
     }
   },
   "licenses": {
+    "excludedApps": {
+      "title_one": "{{count}} app without modules: exclude it from the license?",
+      "title_other": "{{count}} apps without modules: exclude them from the license?",
+      "intro": "You have not selected any module for:",
+      "consequence": "These apps will receive an empty module list: they will be blocked under this license. If the customer uses them, go back and add their modules.",
+      "cancel": "Back to modules",
+      "confirm": "Exclude and issue"
+    },
     "pageTitle": "License Management",
     "createdSuccess": "License created successfully",
     "downloadedSuccess": "License file {{id}} downloaded",
@@ -177,6 +185,7 @@
       "resultingModules_one": "Enabled modules: {{count}}",
       "resultingModules_other": "Enabled modules: {{count}}",
       "extraModules": "Additional (from request)",
+      "unknownModules": "These modules are not in any app's catalog: {{codes}}. The license will not be issued: refresh the app list from the Portal or remove them.",
       "maxConcurrent": "Concurrent users",
       "maxConcurrentHelper": "Empty = no limit",
       "maxVersion": "Maximum version",
@@ -581,7 +590,7 @@
           "A module is a sellable feature of an app (for example HelpDesk reports).",
           "A role is a group of modules prepared once on the Roles page. You can pick more than one: the license enables all their modules together.",
           "\"All modules\" (*) enables every feature of every app, including those added in the future.",
-          "Apps ignore modules they do not know, without errors."
+          "Each app receives only the modules in its own catalog: a HelpDesk module does not show up in other apps. A code that exists in no app blocks the license."
         ]
       },
       "users": {
@@ -669,14 +678,14 @@
           ],
           [
             "Unknown modules",
-            "If an app does not know a code it ignores it, without errors."
+            "A code that is in no app's catalog cannot go into a license: LicServer reports it and does not issue the license."
           ],
           [
             "Always available features",
             "Minimal features (for example configuration and license renewal) are not sold and always stay active."
           ]
         ],
-        "note": "Current limitation: in the file modules are a single list, without the app. If two apps use the same code (for example reports), enabling it for one also enables it for the other. The guided procedures warn you about it.",
+        "note": "In the signed file modules are split by app: each one goes only to the apps that have it in their catalog. If two apps use the same code (for example reports), enabling it enables it in both. The guided procedures warn you about it.",
         "action": "Go to roles"
       },
       "dates": {

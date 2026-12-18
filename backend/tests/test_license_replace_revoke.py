@@ -1,46 +1,7 @@
-"""Aggiorna licenza (sostituzione con nuovo ID) e revoca: stati, collegamenti, download bloccato."""
-import asyncio
+"""Aggiorna licenza (sostituzione con nuovo ID) e revoca: stati, collegamenti, download bloccato.
 
-import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
-
-from backend.auth.portal_jwt import get_current_user, TokenPayload
-from backend.db.database import Base, get_db
-from backend.models import license as _license_model  # noqa: F401  (registra le tabelle)
-from backend.routers import license_router, license_file_router
-
-
-@pytest.fixture
-def client():
-    engine = create_async_engine(
-        "sqlite+aiosqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-    )
-
-    async def create_tables():
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-
-    asyncio.run(create_tables())
-    session_factory = sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
-
-    async def override_db():
-        async with session_factory() as session:
-            yield session
-
-    app = FastAPI()
-    app.include_router(license_file_router.router)
-    app.include_router(license_router.router)
-    app.dependency_overrides[get_db] = override_db
-    app.dependency_overrides[get_current_user] = lambda: TokenPayload(
-        {"email": "admin@example.org", "roles": ["admin"], "tenant_id": "t1"}
-    )
-    yield TestClient(app)
-    asyncio.run(engine.dispose())
-
+La fixture `client` è in conftest.py.
+"""
 
 def _payload(modules):
     return {

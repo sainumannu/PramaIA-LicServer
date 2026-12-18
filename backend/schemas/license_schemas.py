@@ -127,6 +127,8 @@ class LicenseResponse(BaseModel):
     # Extended entitlements (multi-app)
     apps_entitlements: Optional[Dict[str, AppEntitlement]] = None
     global_limits: Optional[GlobalLimits] = None
+    # Licenza non multi-app: moduli divisi per app, come finiscono nel file firmato
+    modules_by_app: Optional[Dict[str, List[str]]] = None
 
     # Storico: revoca e sostituzione
     revoked_at: Optional[datetime] = None

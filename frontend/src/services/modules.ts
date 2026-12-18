@@ -63,6 +63,52 @@ export const rolesApi = {
   remove: (id: number) => apiClient.delete(`/api/roles/${id}`),
 };
 
+/**
+ * Licenza non multi-app: come il backend divide i moduli scelti tra le app. Ogni codice va
+ * alle app nel cui catalogo esiste (a tutte, se è in più app); il codice uguale all'id
+ * dell'app è il suo modulo generico. `unknown` sono i codici che non esistono in nessuna app,
+ * e il backend rifiuta la licenza. "*" non si divide.
+ */
+export function distributeModules(codes: string[], apps: AppConfig[]): { byApp: Record<string, string[]>; unknown: string[] } {
+  const byApp: Record<string, string[]> = {};
+  const known = new Set<string>();
+  const wanted = codes.filter((c) => c !== '*');
+  [...apps].sort((a, b) => a.id.localeCompare(b.id)).forEach((app) => {
+    const own = wanted.filter((c) => c === app.id || app.modules.includes(c)).sort();
+    own.forEach((c) => known.add(c));
+    if (own.length > 0) byApp[app.id] = own;
+  });
+  return { byApp, unknown: wanted.filter((c) => !known.has(c)).sort() };
+}
+
+// LicServer è registrato sul Portal come le altre app, ma non è un'app del cliente.
+const OWN_APP_ID = process.env.REACT_APP_APP_ID || 'pramaia-licserver';
+
+/**
+ * App che nella licenza restano senza moduli (non elencate, o elencate con lista vuota):
+ * ricevono una lista vuota, quindi nessun modulo. Quelle disattivate a mano (`enabled: false`)
+ * sono già una scelta e non compaiono.
+ */
+export function appsWithoutModules(
+  apps: AppConfig[],
+  entitlements: Record<string, { enabled?: boolean; modules?: string[] }>,
+): AppConfig[] {
+  return apps.filter((app) => {
+    if (app.id === OWN_APP_ID) return false;
+    const ent = entitlements[app.id];
+    return ent?.enabled !== false && !ent?.modules?.length;
+  });
+}
+
+/** Come appsWithoutModules, per una licenza non multi-app: con "*" nessuna app resta esclusa. */
+export function appsExcludedByModules(codes: string[], apps: AppConfig[]): AppConfig[] {
+  if (codes.includes('*')) return [];
+  const { byApp } = distributeModules(codes, apps);
+  return appsWithoutModules(apps, Object.fromEntries(
+    Object.entries(byApp).map(([id, modules]) => [id, { modules }])
+  ));
+}
+
 /** Moduli dei ruoli scelti, senza doppioni, raggruppati per app (in ordine di app_id). */
 export function groupRoleModules(roles: Role[]): Record<string, string[]> {
   const grouped: Record<string, Set<string>> = {};

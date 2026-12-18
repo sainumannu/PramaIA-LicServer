@@ -51,6 +51,13 @@ class License(Base):
     # Global limits across all apps
     # Structure: {"max_total_users": 100, "max_concurrent_sessions": 50, "max_tenants": 3}
     global_limits = Column(JSON, nullable=True)
+
+    # Licenza non multi-app: i moduli scelti (`modules`) divisi tra le app nel cui catalogo
+    # esistono, calcolato all'emissione: {"helpdesk": ["email2ticket", ...], ...}.
+    # Nel file firmato diventa apps_entitlements, così il Portal dà a ogni app solo i suoi
+    # moduli invece della stessa lista a tutte. None per le licenze multi-app, per quelle
+    # con "*" e per quelle emesse prima di questa colonna (restano piatte).
+    modules_by_app = Column(JSON, nullable=True)
     
     # Environment
     fingerprint = Column(String(255), nullable=True)
@@ -117,10 +124,27 @@ class License(Base):
         # Include extended entitlements if present
         if self.apps_entitlements:
             result["apps_entitlements"] = self.apps_entitlements
+        elif self.modules_by_app:
+            result["apps_entitlements"] = self._apps_entitlements_from_modules_by_app(result["entitlements"])
+            # Il Portal dà il blocco piatto alle app che non sono in apps_entitlements:
+            # senza moduli, così non ricevono quelli delle altre app.
+            result["entitlements"]["modules"] = []
         if self.global_limits:
             result["global_limits"] = self.global_limits
-        
+
         return result
+
+    def _apps_entitlements_from_modules_by_app(self, flat: dict) -> dict:
+        """Un blocco per app con i suoi moduli e gli stessi limiti della licenza.
+
+        I limiti si ripetono in ogni blocco perché il Portal, per un'app elencata, usa il suo
+        blocco e dal piatto riprende solo max_users, max_instances e max_version.
+        """
+        limits = {k: v for k, v in flat.items() if k != "modules" and v is not None}
+        return {
+            app_id: {"enabled": True, "modules": list(codes), **limits}
+            for app_id, codes in self.modules_by_app.items()
+        }
 
 
 class LicenseHeartbeat(Base):

@@ -25,7 +25,10 @@ import { authGuard } from '../services/authGuard';
 import KeyIcon from '@mui/icons-material/Key';
 import { PageHeader } from '../components/ui';
 import { FingerprintFromFile } from '../components/FingerprintFromFile';
-import { Role, rolesApi, groupRoleModules } from '../services/modules';
+import { ExcludedAppsDialog } from '../components/ExcludedAppsDialog';
+import {
+  Role, rolesApi, groupRoleModules, distributeModules, appsWithoutModules, appsExcludedByModules,
+} from '../services/modules';
 
 // Types
 interface Customer {
@@ -83,6 +86,7 @@ interface License {
   tenant_id?: string;
   apps_entitlements?: Record<string, AppEntitlement>;
   global_limits?: GlobalLimits;
+  modules_by_app?: Record<string, string[]> | null;
   revoked_at?: string | null;
   revoked_by?: string | null;
   revocation_reason?: string | null;
@@ -220,6 +224,7 @@ const LicensesPage: React.FC = () => {
   
   // Dialog states
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [confirmExcludedOpen, setConfirmExcludedOpen] = useState(false);
   const [viewDialogOpen, setViewDialogOpen] = useState(false);
   const [verifyDialogOpen, setVerifyDialogOpen] = useState(false);
   const [selectedLicense, setSelectedLicense] = useState<License | null>(null);
@@ -388,13 +393,24 @@ const LicensesPage: React.FC = () => {
   const selectedRoles = roles.filter((r) => selectedRoleIds.includes(r.id));
   const roleModulesByApp = groupRoleModules(selectedRoles);
   const appDisplayName = (appId: string) => availableApps.find((a) => a.id === appId)?.name || appId;
-  // Moduli della licenza (formato piatto, l'unico che il Portal legge oggi): ruoli + aggiuntivi
+  // Moduli scelti: ruoli + aggiuntivi. Il backend li divide tra le app che li hanno nel catalogo.
   const effectiveModules = Array.from(new Set([
     ...Object.values(roleModulesByApp).flat(),
     ...newLicense.modules,
   ])).sort();
+  const moduleDistribution = distributeModules(effectiveModules, availableApps);
+  const isMultiAppLicense = useMultiApp && Object.keys(appsEntitlements).length > 0;
+  // App che riceverebbero una lista vuota di moduli: si conferma prima di firmare
+  const excludedApps = isMultiAppLicense
+    ? appsWithoutModules(availableApps, appsEntitlements)
+    : appsExcludedByModules(effectiveModules, availableApps);
 
   // Handlers
+  const requestCreateLicense = () => {
+    if (excludedApps.length > 0) setConfirmExcludedOpen(true);
+    else handleCreateLicense();
+  };
+
   const handleCreateLicense = async () => {
     try {
       const payload: any = {
@@ -415,7 +431,7 @@ const LicensesPage: React.FC = () => {
       const concurrent = parseInt(newLicense.max_concurrent_users, 10);
       
       // Add multi-app entitlements if enabled, otherwise use legacy entitlements
-      if (useMultiApp && Object.keys(appsEntitlements).length > 0) {
+      if (isMultiAppLicense) {
         payload.apps_entitlements = appsEntitlements;
         payload.global_limits = globalLimits;
         // Legacy entitlements: calcola totale dagli app entitlements
@@ -1276,7 +1292,7 @@ const LicensesPage: React.FC = () => {
                       <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
                         {t('licenses.create.resultingModules', { count: effectiveModules.length })}
                       </Typography>
-                      {Object.entries(roleModulesByApp).map(([appId, codes]) => (
+                      {Object.entries(moduleDistribution.byApp).map(([appId, codes]) => (
                         <Box key={appId} sx={{ display: 'flex', alignItems: 'baseline', gap: 1, mb: 0.5, flexWrap: 'wrap' }}>
                           <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 160 }}>{appDisplayName(appId)}</Typography>
                           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
@@ -1296,6 +1312,11 @@ const LicensesPage: React.FC = () => {
                             ))}
                           </Box>
                         </Box>
+                      )}
+                      {moduleDistribution.unknown.length > 0 && (
+                        <Alert severity="warning" sx={{ mt: 1 }}>
+                          {t('licenses.create.unknownModules', { codes: moduleDistribution.unknown.join(', ') })}
+                        </Alert>
                       )}
                     </Paper>
                   </Grid>
@@ -1673,7 +1694,7 @@ const LicensesPage: React.FC = () => {
           <Button onClick={closeCreateDialog}>{t('common.cancel')}</Button>
           <Button
             variant="contained"
-            onClick={handleCreateLicense}
+            onClick={requestCreateLicense}
             disabled={!newLicense.customer_name || !newLicense.customer_vat || !newLicense.expires_at
               || !newLicense.max_version.trim() || !newLicense.fingerprint.trim()}
           >
@@ -1681,6 +1702,14 @@ const LicensesPage: React.FC = () => {
           </Button>
         </DialogActions>
       </Dialog>
+
+      {/* Conferma app senza moduli */}
+      <ExcludedAppsDialog
+        open={confirmExcludedOpen}
+        apps={excludedApps}
+        onCancel={() => setConfirmExcludedOpen(false)}
+        onConfirm={() => { setConfirmExcludedOpen(false); handleCreateLicense(); }}
+      />
 
       {/* View License Dialog */}
       <Dialog open={viewDialogOpen} onClose={() => setViewDialogOpen(false)} maxWidth="sm" fullWidth>
@@ -1726,11 +1755,24 @@ const LicensesPage: React.FC = () => {
               </Typography>
               
               <Typography variant="subtitle2" color="text.secondary">{t('licenses.view.modules')}</Typography>
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mb: 2 }}>
-                {selectedLicense.entitlements.modules.map((m) => (
-                  <Chip key={m} label={m} size="small" />
-                ))}
-              </Box>
+              {selectedLicense.modules_by_app && Object.keys(selectedLicense.modules_by_app).length > 0 ? (
+                <Box sx={{ mb: 2 }}>
+                  {Object.entries(selectedLicense.modules_by_app).map(([appId, codes]: [string, string[]]) => (
+                    <Box key={appId} sx={{ display: 'flex', alignItems: 'baseline', gap: 1, mb: 0.5, flexWrap: 'wrap' }}>
+                      <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 140 }}>{appDisplayName(appId)}</Typography>
+                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                        {codes.map((m) => <Chip key={m} label={m} size="small" />)}
+                      </Box>
+                    </Box>
+                  ))}
+                </Box>
+              ) : (
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mb: 2 }}>
+                  {selectedLicense.entitlements.modules.map((m) => (
+                    <Chip key={m} label={m} size="small" />
+                  ))}
+                </Box>
+              )}
               
               <Typography variant="subtitle2" color="text.secondary">{t('licenses.view.limits')}</Typography>
               <Typography sx={{ mb: 2 }}>
