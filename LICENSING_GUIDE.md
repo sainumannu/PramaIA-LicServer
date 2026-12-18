@@ -8,8 +8,8 @@ Questa guida descrive tutte le modalità di utilizzo del sistema di licenze Pram
 
 1. [Panoramica](#panoramica)
 2. [Struttura della Licenza](#struttura-della-licenza)
-3. [Modalità Legacy (Singola App)](#modalità-legacy-singola-app)
-4. [Modalità Multi-App](#modalità-multi-app)
+3. [Stessi limiti per tutte le app](#stessi-limiti-per-tutte-le-app)
+4. [Limiti diversi per ogni app](#limiti-diversi-per-ogni-app)
 5. [Limiti e Entitlements](#limiti-e-entitlements)
 6. [Stati della Licenza](#stati-della-licenza)
 7. [Tipi di Deployment](#tipi-di-deployment)
@@ -22,12 +22,15 @@ Questa guida descrive tutte le modalità di utilizzo del sistema di licenze Pram
 
 ## Panoramica
 
-Il sistema supporta due modalità operative:
+Una licenza può coprire una o più app. Ci sono due modalità, che si scelgono con l'interruttore
+**Limiti diversi per ogni app** nella finestra di creazione della licenza:
 
 | Modalità | Uso Consigliato | Caratteristiche |
 |----------|-----------------|-----------------|
-| **Legacy** | Licenza per singola app | Semplice, limiti globali (`max_users`, `max_instances`) |
-| **Multi-App** | Licenze enterprise multi-prodotto | Entitlements per-app, limiti per ruolo, limiti globali |
+| **Stessi limiti per tutte le app** (interruttore spento) | La maggior parte dei clienti | Un solo elenco di moduli, un solo limite di utenti e istanze (`max_users`, `max_instances`) |
+| **Limiti diversi per ogni app** (interruttore acceso) | Contratti con numeri diversi da app ad app | Moduli, utenti per ruolo e istanze scelti app per app, più i limiti globali |
+
+In entrambe ogni app riceve solo i propri moduli.
 
 ---
 
@@ -40,8 +43,8 @@ Una licenza completa contiene:
   "license": {
     "license_id": "LIC-PA-2026-XXXX",
     "customer": { "name": "...", "vat_or_cf": "..." },
-    "entitlements": { ... },        // Legacy
-    "apps_entitlements": { ... },   // Multi-App
+    "entitlements": { ... },        // Limiti comuni
+    "apps_entitlements": { ... },   // Moduli e limiti di ogni app
     "global_limits": { ... },       // Limiti globali
     "environment": { ... },
     "validity": { ... },
@@ -56,12 +59,11 @@ Una licenza completa contiene:
 
 ---
 
-## Modalità Legacy (Singola App)
+## Stessi limiti per tutte le app
 
 ### Quando usarla
-- Licenza per una singola applicazione
-- Struttura semplice con limiti globali
-- Retrocompatibilità con sistemi esistenti
+- Licenza per una o più app con gli stessi limiti di utenti e istanze
+- Esempio: "HelpDesk e IntelliPA, 50 utenti"
 
 ### Campi `entitlements`
 
@@ -71,8 +73,25 @@ Una licenza completa contiene:
 | `max_users` | `int` | Numero massimo di utenti totali |
 | `max_instances` | `int` | Numero massimo di installazioni |
 | `max_version` | `string?` | Versione massima consentita (es. `"2.x"`) |
+| `max_concurrent_users` | `int?` | Utenti contemporanei. Se manca, nessun limite |
 
-### Esempio Legacy
+### Come vengono divisi i moduli
+
+All'emissione LicServer assegna ogni modulo scelto alle app che lo hanno nel proprio catalogo:
+
+- un codice presente in più app va a ciascuna di esse;
+- un codice che non esiste in nessuna app blocca l'emissione;
+- un'app per cui non è stato scelto nessun modulo resta esclusa: prima di firmare, l'interfaccia
+  elenca queste app e chiede conferma.
+
+Nel file firmato la divisione compare in `apps_entitlements`, con gli stessi limiti ripetuti per ogni
+app, ed `entitlements.modules` è vuoto.
+
+Restano con un solo elenco, valido per tutte le app, le licenze con `"*"` (tutti i moduli) e quelle
+emesse prima di questa divisione. Per dividere i moduli di una licenza vecchia bisogna riemetterla
+con **Aggiorna**.
+
+### Esempio di richiesta
 
 ```json
 {
@@ -87,12 +106,12 @@ Una licenza completa contiene:
 
 ---
 
-## Modalità Multi-App
+## Limiti diversi per ogni app
 
 ### Quando usarla
-- Licenze enterprise con più prodotti
-- Limiti differenziati per ruolo utente
-- Controllo granulare per applicazione
+- Limiti diversi da app ad app, per esempio "HelpDesk 50 utenti, IntelliPA 5"
+- Limiti diversi per ruolo utente
+- Stesso codice modulo presente in più app, da abilitare solo in alcune
 
 ### Struttura `apps_entitlements`
 
@@ -401,7 +420,7 @@ Invio periodico (es. ogni ora) per:
 
 ## Esempi Pratici
 
-### Esempio 1: Licenza PMI Singola App
+### Esempio 1: Stessi limiti per tutte le app
 
 ```json
 {
@@ -423,7 +442,7 @@ Invio periodico (es. ogni ora) per:
 }
 ```
 
-### Esempio 2: Licenza Enterprise Multi-App
+### Esempio 2: Limiti diversi per ogni app
 
 ```json
 {
@@ -476,7 +495,7 @@ Invio periodico (es. ogni ora) per:
 }
 ```
 
-### Esempio 3: Validazione Multi-App
+### Esempio 3: Validazione per una singola app
 
 ```json
 // POST /api/licenses/validate
@@ -550,7 +569,7 @@ public_key.verify(
 
 ## 📊 Best Practices
 
-1. **Usa Multi-App per enterprise** - Più controllo, meno licenze da gestire
+1. **Parti dagli stessi limiti per tutte le app** - Usa i limiti diversi solo se il contratto li prevede
 2. **Imposta global_limits** - Previene abusi cross-app
 3. **Abilita heartbeat** - Monitora utilizzo reale
 4. **Usa maintenance_until** - Distingui validità da supporto
@@ -563,3 +582,4 @@ public_key.verify(
 | Data | Versione | Note |
 |------|----------|------|
 | 2026-03-28 | 1.0 | Documentazione iniziale |
+| 2026-12-19 | 1.1 | Modalità rinominate; moduli divisi per app anche con gli stessi limiti |

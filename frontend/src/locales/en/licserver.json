@@ -156,8 +156,8 @@
       "validitySection": "Validity",
       "expiresAt": "Expiry Date",
       "maintenanceUntil": "Maintenance End",
-      "multiAppToggleTitle": "Multi-App Mode",
-      "multiAppToggleSubtitle": "Configure separate limits for each application and user role",
+      "multiAppToggleTitle": "Different limits for each app",
+      "multiAppToggleSubtitle": "Choose modules, users per role and instances app by app. When off, all included apps share the same limits.",
       "globalLimitsSection": "Global Limits",
       "globalLimitsHelper": "Use -1 for unlimited",
       "totalUsers": "Total Users",
@@ -203,7 +203,7 @@
       "issued": "Issued: {{date}}",
       "expires": "Expires: {{date}}",
       "maintenanceUntil": "Maintenance until: {{date}}",
-      "multiAppEntitlements": "Multi-App Entitlements",
+      "multiAppEntitlements": "Limits per app",
       "disabled": "Disabled",
       "appUsers": "Users: Admin {{admin}} | Standard {{standard}} | Viewer {{viewer}}",
       "appInstancesModules": "Instances: {{instances}} | Modules: {{modules}}",
@@ -461,7 +461,7 @@
     "choose": {
       "none": "There are no active, expired or suspended licenses to update.",
       "secondary": "{{status}} · expires {{expires}} · {{modules}} modules",
-      "multiApp": "Multi-app license: update it from the Licenses page (Update button)"
+      "multiApp": "License with different limits for each app: update it from the Licenses page (Update button)"
     },
     "customer": {
       "pick": "Pick a customer from the registry",

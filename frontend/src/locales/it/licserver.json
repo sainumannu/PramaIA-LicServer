@@ -156,8 +156,8 @@
       "validitySection": "Validità",
       "expiresAt": "Data Scadenza",
       "maintenanceUntil": "Fine Manutenzione",
-      "multiAppToggleTitle": "Modalità Multi-App",
-      "multiAppToggleSubtitle": "Configura limiti separati per ciascuna applicazione e ruolo utente",
+      "multiAppToggleTitle": "Limiti diversi per ogni app",
+      "multiAppToggleSubtitle": "Scegli moduli, utenti per ruolo e istanze app per app. Se è spento, tutte le app incluse hanno gli stessi limiti.",
       "globalLimitsSection": "Limiti Globali",
       "globalLimitsHelper": "Usa -1 per illimitato",
       "totalUsers": "Tot. Utenti",
@@ -203,7 +203,7 @@
       "issued": "Emessa: {{date}}",
       "expires": "Scadenza: {{date}}",
       "maintenanceUntil": "Manutenzione fino a: {{date}}",
-      "multiAppEntitlements": "Entitlement Multi-App",
+      "multiAppEntitlements": "Limiti per app",
       "disabled": "Disabilitata",
       "appUsers": "Utenti: Admin {{admin}} | Standard {{standard}} | Viewer {{viewer}}",
       "appInstancesModules": "Istanze: {{instances}} | Moduli: {{modules}}",
@@ -461,7 +461,7 @@
     "choose": {
       "none": "Non ci sono licenze attive, scadute o sospese da aggiornare.",
       "secondary": "{{status}} · scade il {{expires}} · {{modules}} moduli",
-      "multiApp": "Licenza multi-app: si aggiorna dalla pagina Licenze (pulsante Aggiorna)"
+      "multiApp": "Licenza con limiti diversi per ogni app: si aggiorna dalla pagina Licenze (pulsante Aggiorna)"
     },
     "customer": {
       "pick": "Scegli un cliente dall'anagrafica",
