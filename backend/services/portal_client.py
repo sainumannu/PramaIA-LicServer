@@ -34,6 +34,9 @@ class PortalApp(BaseModel):
     base_url: Optional[str] = None
     # Voci del catalogo (code, name, description, ...) lette da GET /api/license/modules.
     modules_catalog: List[dict] = []
+    # False se il catalogo non si è potuto leggere (app spenta, errore): `modules` è vuoto perché
+    # sconosciuto, non perché l'app non ha moduli, e in cache resta l'ultimo elenco valido.
+    modules_known: bool = True
 
 
 # Catalogo moduli pubblico di ogni app (LICENZE_MODULI_STANDARD.md §2.1, lo stesso letto dal Portal).
@@ -103,7 +106,8 @@ class PortalClient:
             return None
 
     async def _fill_modules_from_catalog(self, app: PortalApp) -> None:
-        """Riempie app.modules dal catalogo pubblico dell'app; se l'app non lo espone, li lascia vuoti."""
+        """Riempie app.modules dal catalogo pubblico dell'app; se non si legge, segna modules_known=False."""
+        app.modules_known = False
         if not app.base_url:
             return
         url = f"{app.base_url.rstrip('/')}{MODULES_CATALOG_PATH}"
@@ -112,16 +116,23 @@ class PortalClient:
             if response.status_code != 200:
                 logger.info(f"Catalogo moduli non disponibile per {app.id}: HTTP {response.status_code}")
                 return
-            entries = response.json().get("modules") or []
+            entries = response.json()["modules"]
+            if not isinstance(entries, list):
+                raise ValueError("'modules' non è un elenco")
         except Exception as e:
-            logger.info(f"Catalogo moduli non letto per {app.id}: {e}")
+            logger.info(f"Catalogo moduli non letto per {app.id}: {e!r}")
             return
         catalog = [e for e in entries if isinstance(e, dict) and e.get("code")]
         app.modules_catalog = catalog
         app.modules = [e["code"] for e in catalog]
+        app.modules_known = True
 
     async def _save_apps_to_db(self, db: AsyncSession, apps: List[PortalApp]) -> None:
-        """Salva le app nel database locale."""
+        """Salva le app nel database locale.
+
+        Se il catalogo di un'app non si è potuto leggere, conserva i moduli già in cache e li
+        riporta anche in `apps`: un'app spenta non deve perdere i suoi moduli.
+        """
         from backend.models.cached_app import CachedApp
         
         now = datetime.utcnow()
@@ -140,6 +151,9 @@ class PortalClient:
             cached = result.scalar_one_or_none()
             
             if cached:
+                if not app.modules_known and cached.modules:
+                    app.modules = list(cached.modules)
+                    logger.info(f"Catalogo di {app.id} non letto: conservo i {len(app.modules)} moduli in cache")
                 # Update
                 cached.name = app.name
                 cached.description = app.description
