@@ -58,7 +58,7 @@
       "title_one": "{{count}} app senza moduli: esclusa dalla licenza?",
       "title_other": "{{count}} app senza moduli: escluse dalla licenza?",
       "intro": "Non hai scelto nessun modulo per:",
-      "consequence": "Queste app riceveranno una lista vuota di moduli: con questa licenza resteranno bloccate. Se il cliente le usa, torna indietro e aggiungi i loro moduli.",
+      "consequence": "Queste app non avranno moduli in questa licenza. Con «Carica su tutte le app» il Portal le salta: tengono la licenza che hanno e, quando scade, restano bloccate; caricata solo su una di loro, la blocca subito. Se il cliente le usa, torna indietro e aggiungi i loro moduli.",
       "cancel": "Torna ai moduli",
       "confirm": "Escludi ed emetti"
     },

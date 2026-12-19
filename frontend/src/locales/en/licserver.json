@@ -58,7 +58,7 @@
       "title_one": "{{count}} app without modules: exclude it from the license?",
       "title_other": "{{count}} apps without modules: exclude them from the license?",
       "intro": "You have not selected any module for:",
-      "consequence": "These apps will receive an empty module list: they will be blocked under this license. If the customer uses them, go back and add their modules.",
+      "consequence": "These apps will have no modules in this license. With «Upload to all apps» the Portal skips them: they keep their current license and are blocked when it expires; uploaded to one of them only, it blocks that app at once. If the customer uses them, go back and add their modules.",
       "cancel": "Back to modules",
       "confirm": "Exclude and issue"
     },
