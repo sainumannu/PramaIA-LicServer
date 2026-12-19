@@ -457,14 +457,14 @@ class LicenseService:
                 )
         
         # Check user count if specified
-        if request.check_users and license.max_users:
-            if request.check_users > license.max_users:
+        if request.check_users and license.effective_max_users:
+            if request.check_users > license.effective_max_users:
                 return ValidateResponse(
                     valid=False,
                     license_id=license.license_id,
                     status=LicenseStatusEnum(license.status.value),
-                    message=f"User count ({request.check_users}) exceeds license limit ({license.max_users})",
-                    max_users=license.max_users
+                    message=f"User count ({request.check_users}) exceeds license limit ({license.effective_max_users})",
+                    max_users=license.effective_max_users
                 )
         
         # Check instance count if specified
@@ -544,7 +544,7 @@ class LicenseService:
             expires_at=license.expires_at,
             days_remaining=days_remaining,
             modules=license.modules,
-            max_users=license.max_users,
+            max_users=license.effective_max_users,
             max_instances=license.max_instances,
             app_entitlement=app_entitlement_response,
             global_limits=global_limits_response,
@@ -756,7 +756,7 @@ class LicenseService:
             ),
             entitlements=Entitlements(
                 modules=license.modules or [],
-                max_users=license.max_users,
+                max_users=license.effective_max_users,
                 max_instances=license.max_instances,
                 max_version=license.max_version,
                 max_concurrent_users=license.max_concurrent_users,

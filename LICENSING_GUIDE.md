@@ -168,6 +168,9 @@ generico può non bastare ad abilitarla.
 
 > **Nota**: È possibile aggiungere ruoli custom. Il valore `-1` indica "illimitato".
 
+Se un ruolo è illimitato, anche il totale utenti dell'app e della licenza lo è: nel file firmato
+`max_users` vale il limite globale `max_total_users`, se impostato, altrimenti `999999`.
+
 ---
 
 ## Limiti e Entitlements

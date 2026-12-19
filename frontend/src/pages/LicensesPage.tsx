@@ -71,6 +71,10 @@ interface AppEntitlement {
   features?: Record<string, any>;
 }
 
+// Come UNLIMITED_USERS nel backend (models/license.py)
+const UNLIMITED_USERS = 999999;
+const formatMaxUsers = (n: number): string => (n >= UNLIMITED_USERS ? '∞' : String(n));
+
 // Stessi nomi dello schema GlobalLimits del backend, che scarta in silenzio i campi sconosciuti
 interface GlobalLimits {
   max_total_users?: number | null;
@@ -442,7 +446,9 @@ const LicensesPage: React.FC = () => {
         let totalInstances = 0;
         Object.values(appsEntitlements).forEach((ent: any) => {
           if (ent.users) {
-            totalUsers += (ent.users.admin || 0) + (ent.users.standard || 0) + (ent.users.viewer || 0);
+            // -1 = illimitato: non si somma, il totale illimitato lo calcola il backend
+            totalUsers += [ent.users.admin, ent.users.standard, ent.users.viewer]
+              .reduce((sum, n) => sum + Math.max(0, n || 0), 0);
           }
           totalInstances += ent.max_instances || 1;
         });
@@ -937,7 +943,7 @@ const LicensesPage: React.FC = () => {
                         </Box>
                       </TableCell>
                       <TableCell>
-                        {license.entitlements.max_users} / {license.entitlements.max_instances}
+                        {formatMaxUsers(license.entitlements.max_users)} / {license.entitlements.max_instances}
                       </TableCell>
                       <TableCell>{formatDate(license.validity.expires_at)}</TableCell>
                       <TableCell>
@@ -1780,7 +1786,7 @@ const LicensesPage: React.FC = () => {
               <Typography variant="subtitle2" color="text.secondary">{t('licenses.view.limits')}</Typography>
               <Typography sx={{ mb: 2 }}>
                 {t('licenses.view.maxUsersInstances', {
-                  users: selectedLicense.entitlements.max_users,
+                  users: formatMaxUsers(selectedLicense.entitlements.max_users),
                   instances: selectedLicense.entitlements.max_instances,
                 })}
               </Typography>

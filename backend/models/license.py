@@ -24,6 +24,15 @@ class LicenseStatus(str, enum.Enum):
     SUPERSEDED = "superseded"     # Replaced by a newer license ("Aggiorna licenza")
 
 
+# "Utenti illimitati" nei campi max_users del file firmato. Il Portal rifiuta i numeri negativi e
+# le app confrontano gli utenti attivi con questo numero, quindi serve un valore molto alto.
+UNLIMITED_USERS = 999999
+
+
+def _has_unlimited_role(app_entitlement: dict) -> bool:
+    return any(isinstance(v, int) and v < 0 for v in (app_entitlement.get("users") or {}).values())
+
+
 class License(Base):
     """Main license entity storing all license information."""
     __tablename__ = "licenses"
@@ -91,6 +100,21 @@ class License(Base):
     replaces_license_id = Column(String(50), nullable=True, index=True)
     replaced_by_license_id = Column(String(50), nullable=True)
     
+    @property
+    def _unlimited_users(self) -> int:
+        """Valore per "illimitati": il totale utenti globale, se c'è, altrimenti UNLIMITED_USERS."""
+        return (self.global_limits or {}).get("max_total_users") or UNLIMITED_USERS
+
+    @property
+    def effective_max_users(self) -> int:
+        """Totale utenti della licenza, illimitato se un'app abilitata ha un ruolo senza limite (-1)."""
+        if any(
+            ent.get("enabled", True) and _has_unlimited_role(ent)
+            for ent in (self.apps_entitlements or {}).values()
+        ):
+            return self._unlimited_users
+        return self.max_users
+
     def to_dict(self) -> dict:
         """Convert license to dictionary format matching the expected JSON structure."""
         result = {
@@ -101,7 +125,7 @@ class License(Base):
             },
             "entitlements": {
                 "modules": self.modules or [],
-                "max_users": self.max_users,
+                "max_users": self.effective_max_users,
                 "max_instances": self.max_instances,
                 "max_version": self.max_version
             },
@@ -123,7 +147,12 @@ class License(Base):
 
         # Include extended entitlements if present
         if self.apps_entitlements:
-            result["apps_entitlements"] = self.apps_entitlements
+            # Il Portal calcola max_users di un'app sommando i ruoli, e conterebbe -1 come numero:
+            # per le app con un ruolo illimitato il totale è già scritto nel blocco.
+            result["apps_entitlements"] = {
+                app_id: {**ent, "max_users": self._unlimited_users} if _has_unlimited_role(ent) else ent
+                for app_id, ent in self.apps_entitlements.items()
+            }
         elif self.modules_by_app:
             result["apps_entitlements"] = self._apps_entitlements_from_modules_by_app(result["entitlements"])
             # Il Portal dà il blocco piatto alle app che non sono in apps_entitlements:
