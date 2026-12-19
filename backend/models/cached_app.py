@@ -16,6 +16,9 @@ class CachedApp(Base):
     icon = Column(String(255), nullable=True)
     category = Column(String(100), nullable=True)
     modules = Column(JSON, default=list)
+    # True se l'elenco dei moduli è stato letto almeno una volta: con `modules` vuoto distingue
+    # un'app che non ha moduli da una che non ha mai risposto.
+    modules_known = Column(Boolean, default=False)
     is_active = Column(Boolean, default=True)
     
     # Metadata

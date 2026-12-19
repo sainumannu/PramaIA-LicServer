@@ -25,7 +25,7 @@ import { FingerprintFromFile } from '../components/FingerprintFromFile';
 import { apiClient } from '../services/apiClient';
 import { authGuard } from '../services/authGuard';
 import { ExcludedAppsDialog } from '../components/ExcludedAppsDialog';
-import { AppConfig, ModuleCatalogEntry, Role, distributeModules, appsExcludedByModules, fetchApps, groupRoleModules, pickLocalized, rolesApi } from '../services/modules';
+import { AppConfig, ModuleCatalogEntry, Role, distributeModules, appsExcludedByModules, fetchApps, groupRoleModules, isWholeApp, pickLocalized, rolesApi } from '../services/modules';
 
 export type WizardMode = 'new' | 'update';
 
@@ -471,7 +471,10 @@ const LicenseWizardPage: React.FC<{ mode: WizardMode }> = ({ mode }) => {
               <Box key={appId} sx={{ mb: 0.75 }}>
                 <Typography variant="caption" color="text.secondary">{appName(appId)}</Typography>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                  {codes.map((c) => <Chip key={c} size="small" variant="outlined" label={c} />)}
+                  {codes.map((c) => (
+                    <Chip key={c} size="small" variant="outlined"
+                      label={isWholeApp(apps.find((a) => a.id === appId), codes) ? t('licenses.create.wholeApp') : c} />
+                  ))}
                 </Box>
               </Box>
             ))

@@ -34,8 +34,8 @@ class PortalApp(BaseModel):
     base_url: Optional[str] = None
     # Voci del catalogo (code, name, description, ...) lette da GET /api/license/modules.
     modules_catalog: List[dict] = []
-    # False se il catalogo non si è potuto leggere (app spenta, errore): `modules` è vuoto perché
-    # sconosciuto, non perché l'app non ha moduli, e in cache resta l'ultimo elenco valido.
+    # False se il catalogo non si è mai potuto leggere (app spenta, errore): `modules` è vuoto perché
+    # sconosciuto, non perché l'app non ha moduli. Se era già stato letto, vale l'ultimo in cache.
     modules_known: bool = True
 
 
@@ -151,8 +151,9 @@ class PortalClient:
             cached = result.scalar_one_or_none()
             
             if cached:
-                if not app.modules_known and cached.modules:
-                    app.modules = list(cached.modules)
+                if not app.modules_known:
+                    app.modules = list(cached.modules or [])
+                    app.modules_known = bool(cached.modules_known)
                     logger.info(f"Catalogo di {app.id} non letto: conservo i {len(app.modules)} moduli in cache")
                 # Update
                 cached.name = app.name
@@ -161,6 +162,7 @@ class PortalClient:
                 cached.icon = app.icon
                 cached.category = app.category
                 cached.modules = app.modules
+                cached.modules_known = app.modules_known
                 cached.is_active = app.is_active
                 cached.synced_at = now
                 cached.updated_at = now
@@ -174,6 +176,7 @@ class PortalClient:
                     icon=app.icon,
                     category=app.category,
                     modules=app.modules,
+                    modules_known=app.modules_known,
                     is_active=app.is_active,
                     synced_at=now,
                     created_at=now,
@@ -204,7 +207,8 @@ class PortalClient:
                 icon=cached.icon,
                 category=cached.category,
                 is_active=cached.is_active,
-                modules=cached.modules or []
+                modules=cached.modules or [],
+                modules_known=bool(cached.modules_known),
             ))
         
         logger.info(f"Loaded {len(apps)} apps from local cache")

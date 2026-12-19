@@ -28,6 +28,7 @@ import { FingerprintFromFile } from '../components/FingerprintFromFile';
 import { ExcludedAppsDialog } from '../components/ExcludedAppsDialog';
 import {
   Role, rolesApi, groupRoleModules, distributeModules, appsWithoutModules, appsExcludedByModules,
+  isWholeApp, withWholeAppModules,
 } from '../services/modules';
 
 // Types
@@ -70,10 +71,12 @@ interface AppEntitlement {
   features?: Record<string, any>;
 }
 
+// Stessi nomi dello schema GlobalLimits del backend, che scarta in silenzio i campi sconosciuti
 interface GlobalLimits {
-  total_users: number;
-  total_instances: number;
-  total_apps: number;
+  max_total_users?: number | null;
+  max_concurrent_sessions?: number | null;
+  max_tenants?: number | null;
+  max_api_calls_per_day?: number | null;
 }
 
 interface License {
@@ -190,6 +193,7 @@ interface AppConfig {
   name: string;
   description?: string;
   modules: string[];
+  modules_known?: boolean;
   modules_catalog?: ActivationRequestModuleCatalogEntry[];
 }
 
@@ -263,11 +267,7 @@ const LicensesPage: React.FC = () => {
   // Multi-app state
   const [useMultiApp, setUseMultiApp] = useState(false);
   const [appsEntitlements, setAppsEntitlements] = useState<Record<string, AppEntitlement>>({});
-  const [globalLimits, setGlobalLimits] = useState<GlobalLimits>({
-    total_users: -1,
-    total_instances: -1,
-    total_apps: -1,
-  });
+  const [globalLimits, setGlobalLimits] = useState<GlobalLimits>({});
   
   // Verify state
   const [verifyFile, setVerifyFile] = useState<File | null>(null);
@@ -400,9 +400,10 @@ const LicensesPage: React.FC = () => {
   ])).sort();
   const moduleDistribution = distributeModules(effectiveModules, availableApps);
   const isMultiAppLicense = useMultiApp && Object.keys(appsEntitlements).length > 0;
+  const entitlementsToIssue = withWholeAppModules(appsEntitlements, availableApps);
   // App che riceverebbero una lista vuota di moduli: si conferma prima di firmare
   const excludedApps = isMultiAppLicense
-    ? appsWithoutModules(availableApps, appsEntitlements)
+    ? appsWithoutModules(availableApps, entitlementsToIssue)
     : appsExcludedByModules(effectiveModules, availableApps);
 
   // Handlers
@@ -432,8 +433,10 @@ const LicensesPage: React.FC = () => {
       
       // Add multi-app entitlements if enabled, otherwise use legacy entitlements
       if (isMultiAppLicense) {
-        payload.apps_entitlements = appsEntitlements;
-        payload.global_limits = globalLimits;
+        payload.apps_entitlements = entitlementsToIssue;
+        // Solo i limiti impostati: assente = nessun limite
+        const limits = Object.fromEntries(Object.entries(globalLimits).filter(([, v]) => Number(v) >= 1));
+        if (Object.keys(limits).length > 0) payload.global_limits = limits;
         // Legacy entitlements: calcola totale dagli app entitlements
         let totalUsers = 0;
         let totalInstances = 0;
@@ -494,7 +497,7 @@ const LicensesPage: React.FC = () => {
     setUseMultiApp(false);
     setSelectedRoleIds([]);
     setAppsEntitlements({});
-    setGlobalLimits({ total_users: -1, total_instances: -1, total_apps: -1 });
+    setGlobalLimits({});
   };
 
   const closeCreateDialog = () => {
@@ -524,7 +527,7 @@ const LicensesPage: React.FC = () => {
     setSelectedRoleIds([]);
     setUseMultiApp(multi);
     setAppsEntitlements(multi ? JSON.parse(JSON.stringify(license.apps_entitlements)) : {});
-    if (license.global_limits) setGlobalLimits({ ...license.global_limits });
+    setGlobalLimits({ ...license.global_limits });
     setCreateDialogOpen(true);
   };
 
@@ -552,6 +555,14 @@ const LicensesPage: React.FC = () => {
   // Moduli del catalogo dell'app (letto dall'app stessa tramite /api/config/apps)
   const appCatalogModules = (appId: string): string[] =>
     availableApps.find((a) => a.id === appId)?.modules || [];
+
+  // Moduli di un'app nei dettagli della licenza. Lista vuota = nessun modulo, non "tutti"
+  const entitlementModulesLabel = (appId: string, codes: string[]): string => {
+    if (codes.length === 0) return t('licenses.view.noModules');
+    if (codes.includes('*')) return t('licenses.view.allModules');
+    if (isWholeApp(availableApps.find((a) => a.id === appId), codes)) return t('licenses.create.wholeApp');
+    return codes.join(', ');
+  };
 
   // Un'app spuntata parte con tutti i suoi moduli: di solito si toglie qualcosa, non si aggiunge
   const newAppEntitlement = (appId: string): AppEntitlement => ({
@@ -1296,7 +1307,12 @@ const LicensesPage: React.FC = () => {
                         <Box key={appId} sx={{ display: 'flex', alignItems: 'baseline', gap: 1, mb: 0.5, flexWrap: 'wrap' }}>
                           <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 160 }}>{appDisplayName(appId)}</Typography>
                           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                            {codes.map((code) => <Chip key={code} label={code} size="small" variant="outlined" />)}
+                            {codes.map((code) => (
+                              <Chip
+                                key={code} size="small" variant="outlined"
+                                label={isWholeApp(availableApps.find((a) => a.id === appId), codes) ? t('licenses.create.wholeApp') : code}
+                              />
+                            ))}
                           </Box>
                         </Box>
                       ))}
@@ -1466,30 +1482,8 @@ const LicensesPage: React.FC = () => {
                     type="number"
                     fullWidth
                     size="small"
-                    value={globalLimits.total_users}
-                    onChange={(e) => setGlobalLimits({ ...globalLimits, total_users: parseInt(e.target.value) || -1 })}
-                    inputProps={{ min: -1 }}
-                  />
-                </Grid>
-                <Grid item xs={4}>
-                  <TextField
-                    label={t('licenses.create.totalInstances')}
-                    type="number"
-                    fullWidth
-                    size="small"
-                    value={globalLimits.total_instances}
-                    onChange={(e) => setGlobalLimits({ ...globalLimits, total_instances: parseInt(e.target.value) || -1 })}
-                    inputProps={{ min: -1 }}
-                  />
-                </Grid>
-                <Grid item xs={4}>
-                  <TextField
-                    label={t('licenses.create.totalApps')}
-                    type="number"
-                    fullWidth
-                    size="small"
-                    value={globalLimits.total_apps}
-                    onChange={(e) => setGlobalLimits({ ...globalLimits, total_apps: parseInt(e.target.value) || -1 })}
+                    value={globalLimits.max_total_users ?? -1}
+                    onChange={(e) => setGlobalLimits({ ...globalLimits, max_total_users: parseInt(e.target.value) || -1 })}
                     inputProps={{ min: -1 }}
                   />
                 </Grid>
@@ -1553,6 +1547,7 @@ const LicensesPage: React.FC = () => {
                   // (es. "Aggiorna" di una licenza vecchia): così non si perdono in silenzio
                   const catalogCodes = appCatalogModules(appId);
                   const moduleCodes = Array.from(new Set([...catalogCodes, ...ent.modules]));
+                  const wholeApp = isWholeApp(appInfo, ent.modules);
                   const allChecked = moduleCodes.length > 0 && moduleCodes.every((m) => ent.modules.includes(m));
                   return (
                     <Grid item xs={12} key={appId}>
@@ -1566,8 +1561,10 @@ const LicensesPage: React.FC = () => {
                             <Chip
                               size="small"
                               sx={{ mr: 1 }}
-                              color={ent.modules.length === 0 ? 'warning' : 'default'}
-                              label={t('licenses.create.modulesCount', { selected: ent.modules.length, total: moduleCodes.length })}
+                              color={(wholeApp ? appInfo?.modules_known === false : ent.modules.length === 0) ? 'warning' : 'default'}
+                              label={wholeApp
+                                ? t(appInfo?.modules_known === false ? 'licenses.create.wholeAppToCheck' : 'licenses.create.wholeApp')
+                                : t('licenses.create.modulesCount', { selected: ent.modules.length, total: moduleCodes.length })}
                             />
                           </Box>
                         </AccordionSummary>
@@ -1644,7 +1641,13 @@ const LicensesPage: React.FC = () => {
                             </Grid>
                             <Grid item xs={12}>
                               <Typography variant="caption" fontWeight={600}>{t('licenses.create.appModules')}</Typography>
-                              {moduleCodes.length === 0 ? (
+                              {wholeApp ? (
+                                appInfo?.modules_known === false ? (
+                                  <Alert severity="warning" sx={{ mt: 0.5 }}>{t('licenses.create.wholeAppUnverified')}</Alert>
+                                ) : (
+                                  <Alert severity="info" sx={{ mt: 0.5 }}>{t('licenses.create.wholeAppHelper')}</Alert>
+                                )
+                              ) : moduleCodes.length === 0 ? (
                                 <Alert severity="warning" sx={{ mt: 0.5 }}>{t('licenses.create.noModuleCatalog')}</Alert>
                               ) : (
                                 <Paper variant="outlined" sx={{ px: 2, py: 1, mt: 0.5 }}>
@@ -1823,7 +1826,7 @@ const LicensesPage: React.FC = () => {
                         <Typography variant="caption" color="text.secondary">
                           {t('licenses.view.appInstancesModules', {
                             instances: ent.max_instances,
-                            modules: ent.modules?.join(', ') || t('licenses.view.allModules'),
+                            modules: entitlementModulesLabel(appId, ent.modules || []),
                           })}
                         </Typography>
                       </Box>
@@ -1832,14 +1835,12 @@ const LicensesPage: React.FC = () => {
                 </>
               )}
               
-              {selectedLicense.global_limits && (
+              {!!selectedLicense.global_limits?.max_total_users && (
                 <>
                   <Typography variant="subtitle2" color="text.secondary" sx={{ mt: 2 }}>{t('licenses.view.globalLimitsSection')}</Typography>
                   <Typography variant="body2">
                     {t('licenses.view.globalLimitsLine', {
-                      users: selectedLicense.global_limits.total_users === -1 ? '∞' : selectedLicense.global_limits.total_users,
-                      instances: selectedLicense.global_limits.total_instances === -1 ? '∞' : selectedLicense.global_limits.total_instances,
-                      apps: selectedLicense.global_limits.total_apps === -1 ? '∞' : selectedLicense.global_limits.total_apps,
+                      users: selectedLicense.global_limits.max_total_users,
                     })}
                   </Typography>
                 </>

@@ -17,6 +17,8 @@ export interface AppConfig {
   description?: string;
   modules: string[];
   modules_catalog?: ModuleCatalogEntry[];
+  /** false: elenco mai letto dall'app, quindi `modules` vuoto non vuol dire "senza moduli" */
+  modules_known?: boolean;
 }
 
 export interface AppsConfigResponse {
@@ -81,8 +83,40 @@ export function distributeModules(codes: string[], apps: AppConfig[]): { byApp: 
   return { byApp, unknown: wanted.filter((c) => !known.has(c)).sort() };
 }
 
+/** App non divisa in moduli: nessun catalogo, o solo il modulo generico (codice = id dell'app). */
+export const hasNoOwnModules = (app: AppConfig | undefined): boolean =>
+  !!app && app.modules.every((code) => code === app.id);
+
+/** True se nella licenza l'app è concessa per intero, senza moduli da scegliere. */
+export const isWholeApp = (app: AppConfig | undefined, codes: string[]): boolean =>
+  !!app && hasNoOwnModules(app) && codes.every((code) => code === app.id);
+
+/**
+ * Limiti diversi per ogni app: alle app incluse che non hanno moduli dà il loro modulo generico,
+ * invece di una lista vuota che le farebbe risultare escluse.
+ */
+export function withWholeAppModules<T extends { enabled?: boolean; modules: string[] }>(
+  entitlements: Record<string, T>,
+  apps: AppConfig[],
+): Record<string, T> {
+  return Object.fromEntries(Object.entries(entitlements).map(([id, ent]) => {
+    const whole = ent.enabled !== false && isWholeApp(apps.find((a) => a.id === id), ent.modules);
+    return [id, whole ? { ...ent, modules: [id] } : ent];
+  }));
+}
+
 // LicServer è registrato sul Portal come le altre app, ma non è un'app del cliente.
 const OWN_APP_ID = process.env.REACT_APP_APP_ID || 'pramaia-licserver';
+
+/**
+ * App da proporre nei ruoli: quelle senza catalogo offrono il loro modulo generico ("App intera"),
+ * così entrano anche nelle licenze con gli stessi limiti per tutte le app.
+ */
+export function appsForRoles(apps: AppConfig[]): AppConfig[] {
+  return apps
+    .filter((app) => app.modules.length > 0 || app.id !== OWN_APP_ID)
+    .map((app) => (app.modules.length > 0 ? app : { ...app, modules: [app.id] }));
+}
 
 /**
  * App che nella licenza restano senza moduli (non elencate, o elencate con lista vuota):

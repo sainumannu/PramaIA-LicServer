@@ -17,6 +17,8 @@ class AppInfo(BaseModel):
     name: str
     description: Optional[str] = None
     modules: List[str] = []
+    # False: elenco moduli mai letto dall'app, quindi `modules` vuoto non vuol dire "senza moduli"
+    modules_known: bool = True
     # Nome/descrizione dei moduli dal catalogo dell'app (vuoto se letto dalla cache locale)
     modules_catalog: List[dict] = []
 
@@ -53,6 +55,7 @@ async def get_available_apps(
                 name=app.name,
                 description=app.description,
                 modules=app.modules,
+                modules_known=app.modules_known,
                 modules_catalog=app.modules_catalog,
             )
             for app in apps

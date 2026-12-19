@@ -13,12 +13,14 @@ from backend.models.cached_app import CachedApp
 from backend.services.portal_client import PortalClient
 
 
-def _sync_twice(second_catalog):
+def _sync_twice(second_catalog, first_catalog=None):
     """Prima sincronizzazione con due moduli, seconda con la risposta indicata.
 
-    Ritorna (moduli restituiti, moduli in cache) dopo la seconda.
+    Ritorna (moduli restituiti, moduli in cache) dopo la seconda; con first_catalog
+    ritorna invece modules_known (restituito, in cache).
     """
-    catalog = {"reply": lambda: httpx.Response(200, json={"modules": [{"code": "atti"}, {"code": "albo"}]})}
+    two_modules = lambda: httpx.Response(200, json={"modules": [{"code": "atti"}, {"code": "albo"}]})  # noqa: E731
+    catalog = {"reply": first_catalog or two_modules}
 
     def handler(request):
         if request.url.path == "/api/apps/":
@@ -35,11 +37,15 @@ def _sync_twice(second_catalog):
         portal._client = httpx.AsyncClient(base_url="http://portal", transport=httpx.MockTransport(handler))
         async with sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)() as db:
             first = await portal.get_apps(db)
-            assert first[0].modules == ["atti", "albo"]
+            if first_catalog is None:
+                assert first[0].modules == ["atti", "albo"]
             catalog["reply"] = second_catalog
             apps = await portal.get_apps(db)
             cached = (await db.execute(select(CachedApp))).scalar_one()
-            result = apps[0].modules, cached.modules
+            if first_catalog is None:
+                result = apps[0].modules, cached.modules
+            else:
+                result = apps[0].modules_known, cached.modules_known
         await portal.stop()
         await engine.dispose()
         return result
@@ -67,3 +73,12 @@ def test_readable_catalog_replaces_modules():
 
 def test_app_that_declares_no_modules_is_emptied():
     assert _sync_twice(lambda: httpx.Response(200, json={"modules": []})) == ([], [])
+
+
+def test_never_read_catalog_is_not_an_app_without_modules():
+    assert _sync_twice(_unreachable, first_catalog=_unreachable) == (False, False)
+
+
+def test_app_known_to_have_no_modules_stays_known_when_off():
+    empty = lambda: httpx.Response(200, json={"modules": []})  # noqa: E731
+    assert _sync_twice(_unreachable, first_catalog=empty) == (True, True)

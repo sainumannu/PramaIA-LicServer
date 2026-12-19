@@ -53,6 +53,13 @@ async def _migrate_licenses(conn) -> None:
             await conn.exec_driver_sql(f"ALTER TABLE licenses ADD COLUMN {name} {coltype}")
 
 
+async def _migrate_cached_apps(conn) -> None:
+    result = await conn.exec_driver_sql("PRAGMA table_info(cached_apps)")
+    if "modules_known" not in {row[1] for row in result.fetchall()}:
+        logger.info("Migrazione DB: aggiungo colonna cached_apps.modules_known")
+        await conn.exec_driver_sql("ALTER TABLE cached_apps ADD COLUMN modules_known BOOLEAN DEFAULT 0")
+
+
 async def _migrate_team_members(conn) -> None:
     """Da un ruolo per utente a un ruolo per utente e tenant.
 
@@ -85,6 +92,7 @@ async def init_database() -> None:
         await conn.run_sync(Base.metadata.create_all)
         await _migrate_activation_requests(conn)
         await _migrate_licenses(conn)
+        await _migrate_cached_apps(conn)
     # Connessione a parte: la migrazione apre da sé la propria transazione
     async with engine.begin() as conn:
         await _migrate_team_members(conn)

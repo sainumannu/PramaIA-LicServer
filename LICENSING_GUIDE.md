@@ -9,7 +9,7 @@ Questa guida descrive tutte le modalità di utilizzo del sistema di licenze Pram
 1. [Panoramica](#panoramica)
 2. [Struttura della Licenza](#struttura-della-licenza)
 3. [Stessi limiti per tutte le app](#stessi-limiti-per-tutte-le-app)
-4. [Limiti diversi per ogni app](#limiti-diversi-per-ogni-app)
+4. [App senza moduli](#app-senza-moduli-app-intera) e [Limiti diversi per ogni app](#limiti-diversi-per-ogni-app)
 5. [Limiti e Entitlements](#limiti-e-entitlements)
 6. [Stati della Licenza](#stati-della-licenza)
 7. [Tipi di Deployment](#tipi-di-deployment)
@@ -103,6 +103,18 @@ con **Aggiorna**.
   }
 }
 ```
+
+---
+
+## App senza moduli ("App intera")
+
+Un'app non divisa in moduli si licenzia per intero: nella licenza riceve il suo **modulo generico**,
+cioè il codice uguale all'identificativo dell'app. Con gli stessi limiti per tutte le app si sceglie
+"App intera" in un ruolo; con limiti diversi basta spuntare l'app.
+
+Se compare **"App intera (da verificare)"**, LicServer non ha mai letto l'elenco dei moduli
+(`GET /api/license/modules`): prima di emettere controlla che l'app non ne abbia. Se ne ha, il modulo
+generico può non bastare ad abilitarla.
 
 ---
 

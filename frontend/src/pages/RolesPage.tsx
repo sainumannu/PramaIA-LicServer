@@ -21,7 +21,7 @@ import { PramaLayout } from '../components/PramaLayout';
 import { PageHeader } from '../components/ui';
 import { authGuard } from '../services/authGuard';
 import {
-  AppConfig, ModuleCatalogEntry, Role, RoleModule, fetchApps, moduleKey, pickLocalized, rolesApi,
+  AppConfig, ModuleCatalogEntry, Role, RoleModule, appsForRoles, fetchApps, isWholeApp, moduleKey, pickLocalized, rolesApi,
 } from '../services/modules';
 
 interface EditorState {
@@ -77,11 +77,11 @@ const RolesPage: React.FC = () => {
     [apps],
   );
 
-  const appsWithModules = useMemo(
-    () => apps.filter((a) => a.modules.length > 0).sort((a, b) => a.name.localeCompare(b.name)),
+  const roleApps = useMemo(
+    () => appsForRoles(apps).sort((a, b) => a.name.localeCompare(b.name)),
     [apps],
   );
-  const appsWithoutModules = apps.length - appsWithModules.length;
+  const appsNotRead = roleApps.filter((a) => a.modules_known === false && isWholeApp(a, a.modules)).length;
 
   const catalogEntry = (app: AppConfig, code: string): ModuleCatalogEntry | undefined =>
     (app.modules_catalog || []).find((e) => e.code === code);
@@ -119,7 +119,7 @@ const RolesPage: React.FC = () => {
   const visibleApps = useMemo(() => {
     if (!editor) return [];
     const term = search.trim().toLowerCase();
-    const filtered = appFilter.length ? appsWithModules.filter((a) => appFilter.some((f) => f.id === a.id)) : appsWithModules;
+    const filtered = appFilter.length ? roleApps.filter((a) => appFilter.some((f) => f.id === a.id)) : roleApps;
     return filtered
       .map((app) => {
         const codes = app.modules.filter((code) => {
@@ -133,15 +133,15 @@ const RolesPage: React.FC = () => {
         return { app, codes };
       })
       .filter(({ codes }) => codes.length > 0);
-  }, [editor, appFilter, appsWithModules, search, onlySelected, i18n.language]);
+  }, [editor, appFilter, roleApps, search, onlySelected, i18n.language]);
 
   // Moduli del ruolo che non sono più nel catalogo (app non raggiungibile o modulo rimosso):
   // restano nel ruolo finché l'operatore non li toglie, non spariscono in silenzio.
   const orphanKeys = useMemo(() => {
     if (!editor) return [];
-    const known = new Set(apps.flatMap((a) => a.modules.map((c) => `${a.id}::${c}`)));
+    const known = new Set(roleApps.flatMap((a) => a.modules.map((c) => `${a.id}::${c}`)));
     return Array.from(editor.selected).filter((k: string) => !known.has(k)).sort();
-  }, [editor, apps]);
+  }, [editor, roleApps]);
 
   const selectedAppsCount = editor ? new Set(Array.from<string>(editor.selected).map((k) => splitKey(k).app_id)).size : 0;
 
@@ -185,8 +185,14 @@ const RolesPage: React.FC = () => {
   // ---- Render ----
   const moduleLabel = (app: AppConfig, code: string) => {
     const entry = catalogEntry(app, code);
-    const name = pickLocalized(entry?.name, i18n.language);
-    const description = pickLocalized(entry?.description, i18n.language);
+    const whole = !entry && code === app.id;
+    const toCheck = app.modules_known === false;
+    const name = whole
+      ? t(toCheck ? 'licenses.create.wholeAppToCheck' : 'licenses.create.wholeApp')
+      : pickLocalized(entry?.name, i18n.language);
+    const description = whole
+      ? t(toCheck ? 'roles.editor.wholeAppUnverified' : 'licenses.create.wholeAppHelper')
+      : pickLocalized(entry?.description, i18n.language);
     return (
       <Box sx={{ py: 0.25 }}>
         <Typography variant="body2" component="span">
@@ -206,7 +212,7 @@ const RolesPage: React.FC = () => {
     role.modules.forEach((m) => { counts[m.app_id] = (counts[m.app_id] || 0) + 1; });
     return Object.entries(counts)
       .sort(([a], [b]) => appName(a).localeCompare(appName(b)))
-      .map(([appId, n]) => <Chip key={appId} size="small" variant="outlined" label={`${appName(appId)} · ${n}`} />);
+      .map(([appId, n]) => <Chip key={appId} size="small" variant="outlined" label={`${appName(appId)} · ${isWholeApp(apps.find((a) => a.id === appId), role.modules.filter((m) => m.app_id === appId).map((m) => m.code)) ? t('licenses.create.wholeApp') : n}`} />);
   };
 
   return (
@@ -305,7 +311,7 @@ const RolesPage: React.FC = () => {
                 <Grid item xs={12} md={5}>
                   <Autocomplete
                     multiple size="small"
-                    options={appsWithModules}
+                    options={roleApps}
                     value={appFilter}
                     onChange={(_, value) => setAppFilter(value)}
                     getOptionLabel={(a) => a.name}
@@ -332,12 +338,12 @@ const RolesPage: React.FC = () => {
 
               <Typography variant="body2" color="text.secondary">
                 {t('roles.editor.summary', { modules: editor.selected.size, apps: selectedAppsCount })}
-                {appsWithoutModules > 0 && ` · ${t('roles.editor.appsWithoutCatalog', { count: appsWithoutModules })}`}
+                {appsNotRead > 0 && ` · ${t('roles.editor.appsWithoutCatalog', { count: appsNotRead })}`}
               </Typography>
 
               {/* Moduli per app */}
               {visibleApps.length === 0 && orphanKeys.length === 0 && (
-                <Alert severity="info">{appsWithModules.length === 0 ? t('roles.editor.noCatalog') : t('roles.editor.noMatch')}</Alert>
+                <Alert severity="info">{roleApps.length === 0 ? t('roles.editor.noCatalog') : t('roles.editor.noMatch')}</Alert>
               )}
               <Stack spacing={1.5}>
                 {visibleApps.map(({ app, codes }) => {
